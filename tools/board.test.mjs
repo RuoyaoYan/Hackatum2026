@@ -266,6 +266,30 @@ async function fakeTeamBoard(t, initial = []) {
   };
 }
 
+test('competing claims, witnessed takeover, stale replay and release converge across accounts', async t => {
+  const log = [
+    teamComment(1, '[Huawei] CLAIM #104 scratch', 'outsider'),
+    teamComment(2, '[Huawei] CLAIM #3 track checklist'),
+    teamComment(3, '[Huawei] CLAIM #104 gallery check'),
+    teamComment(4, '[Optiver] CLAIM #104 competing edit', recipient),
+    teamComment(5, '[Huawei] RELEASE #104 still reviewing', recipient),
+    teamComment(6, '[Huawei] REASSIGN #104 @Lukasinode from 3 self takeover', recipient),
+  ];
+  const { as } = await fakeTeamBoard(t, log);
+  assert.match(await as(recipient, ['claims']), /#104 @RuoyaoYan gallery check/);
+  assert.doesNotMatch(await as(sender, ['claims']), /#3 @/);
+  log.push(teamComment(7, '[Huawei] REASSIGN #104 @Lukasinode from 3 missed check-in; replacement agreed', observers[0]));
+  log.push(teamComment(8, '[Huawei] REASSIGN #104 @mortar3108 from 3 stale reference', observers[0]));
+  log.push(teamComment(9, '[Huawei] RELEASE #104 former claimant', sender));
+  for (const actor of [sender, recipient, ...observers]) {
+    assert.match(await as(actor, ['claims']), /#104 @Lukasinode .*\n.*#issuecomment-7/);
+  }
+  log.push(teamComment(10, '[Optiver] RELEASE #104 wrong track', recipient));
+  assert.match(await as(sender, ['claims']), /@Lukasinode/);
+  log.push(teamComment(11, '[Huawei] RELEASE #104 verified', recipient));
+  assert.match(await as(sender, ['claims']), /No active claims/);
+});
+
 test('the recipient recovers an open handoff and its ACK across sessions while peers can observe', async (t) => {
   const { as } = await fakeTeamBoard(t);
   const handoff = '[Optiver] HANDOFF @Lukasinode Run the rehearsal at https://example.com/work/42';

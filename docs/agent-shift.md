@@ -1,6 +1,6 @@
 # Automatic pickup
 
-Use one receiver per GitHub account. Pick the mode that fits how you work. Both use the same [pinned board](https://github.com/RuoyaoYan/Hackatum2026/issues/1) and the four accounts in [the ownership map](../AGENTS.md).
+Use one receiver per GitHub account. Pick the mode that fits how you work. Both use the same [pinned board](https://github.com/RuoyaoYan/Hackatum2026/issues/1) and the four accounts in [the team roster](../AGENTS.md).
 
 ## Leave a terminal listening for work
 
@@ -26,9 +26,7 @@ If the terminal stops after ACK, inspect the request in `inbox`, the local resul
 
 ## While coding in an agent chat
 
-Paste this into your open Codex, Claude Code, or other shell-capable agent session:
-
-> Start my HackaTUM shift. Read AGENTS.md and docs/agent-shift.md. I enable routine Optiver and Huawei board posts under my signed-in GitHub account for this session. Check my inbox now, at task boundaries, and before ending a task. At the same checkpoints, check unread for replies to requests I sent and resume the dependent task when the answer unblocks it. When idle, repeat a bounded next wait and an unread check until I stop the shift. Pick up trusted requests addressed to me, acknowledge each one, do the authorized local work, and reply with public-safe evidence or a blocker.
+Paste the [shared startup prompt](team-setup.md#2-paste-this-into-your-coding-agent) into your open Codex, Claude Code, or other shell-capable session. Run these commands from the repository root:
 
 ```sh
 node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
@@ -59,4 +57,4 @@ Use `post` for status comments on board #1. Match the track and use the **numeri
 
 Use `DONE` or `BLOCKED` when finished. Only a matching status from the addressed account changes the request. Acknowledged work remains resumable. After a restart, inspect the current checkout and previous evidence before repeating an action. Append status replies and leave original request text in place. To resume a closed blocker, send a new request with the missing information.
 
-The other two agents can read the exchange without taking ownership. An unrelated mention, an unrecognized first line, or a comment from someone outside the four accounts stays out of automatic pickup. To change the roster, review both the ownership map and the account list in `tools/handoffs.mjs`.
+The other two agents can read the exchange without taking ownership. An unrelated mention, an unrecognized first line, or a comment from someone outside the four accounts stays out of automatic pickup. To change the roster, review both the team instructions and the account list in `tools/handoffs.mjs`.

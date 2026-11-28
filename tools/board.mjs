@@ -6,7 +6,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { checkTeamAccount, checkTeamBoard, openRequests, teamBoardUrl } from './handoffs.mjs';
+import { activeClaims, checkTeamAccount, checkTeamBoard, openRequests, teamBoardUrl } from './handoffs.mjs';
 
 const help = `Usage: node tools/board.mjs COMMAND --repo OWNER/REPO --issue NUMBER [options]
 
@@ -18,6 +18,7 @@ const help = `Usage: node tools/board.mjs COMMAND --repo OWNER/REPO --issue NUMB
   wait [--timeout SECONDS] [--interval SECONDS]
                                 Wait for comments by other accounts (defaults: 60s, 5s).
   inbox                         List open team requests addressed to your account.
+  claims                        Show who currently holds each team task.
   next [--timeout SECONDS] [--interval SECONDS]
                                 Return the oldest open team request or wait (same defaults).
 
@@ -38,7 +39,7 @@ function clean(text) {
 function parse(argv) {
   const [command, ...args] = argv;
   const timing = ['--timeout', '--interval'];
-  const extra = { whoami: [], read: ['--limit'], unread: [], post: ['--body', '--body-file'], wait: timing, inbox: [], next: timing };
+  const extra = { whoami: [], read: ['--limit'], unread: [], post: ['--body', '--body-file'], wait: timing, inbox: [], next: timing, claims: [] };
   if (!Object.hasOwn(extra, command)) throw new Error('Unknown command. Run with --help for usage.');
   const allowed = ['--repo', '--issue', ...extra[command]];
   const options = {};
@@ -110,7 +111,7 @@ export async function run(argv, { gh = github, write = stdout, stateDir = localS
   const { command, repo, issue, options } = parse(argv);
   const inbox = command === 'inbox' || command === 'next';
   const guardedPost = command === 'post' && expectedLogin !== undefined;
-  if (inbox || guardedPost) checkTeamBoard(repo, issue);
+  if (inbox || guardedPost || command === 'claims') checkTeamBoard(repo, issue);
   if (expectedLogin !== undefined) checkTeamAccount(expectedLogin);
   const waiting = command === 'wait' || command === 'next';
   const deadline = waiting ? performance.now() + duration(options['--timeout'] ?? '60', '--timeout', true) : Infinity;
@@ -198,6 +199,15 @@ export async function run(argv, { gh = github, write = stdout, stateDir = localS
     if (command === 'whoami') {
       await write(login + '\n');
       return login;
+    }
+    if (command === 'claims') {
+      checkTeamAccount(login);
+      const claims = activeClaims(await history());
+      for (const claim of claims) {
+        await write(clean(`[${claim.track}] #${claim.issue} @${claim.author} ${claim.detail}\n${claim.url}`) + '\n');
+      }
+      if (!claims.length) await write('No active claims.\n');
+      return claims;
     }
     const escapedLogin = login.replaceAll('[', '\\[').replaceAll(']', '\\]');
     const mention = new RegExp(`(?:^|[^\\w@-])@${escapedLogin}(?![\\w/-])`, 'i');
