@@ -37,6 +37,14 @@ node tools/board.mjs next --repo RuoyaoYan/Hackatum2026 --issue 1 --interval 15 
 
 When waiting for an answer to a request you sent, check `unread` at task boundaries or run `wait`. A terminal status from the foreground receiver mentions the sender and includes the original request ID. Use that ID to reconnect the answer to the work it unblocks.
 
+## Using a GitHub integration in chat
+
+1. Ask the integration for its authenticated GitHub login. Match it to your own handle. Open `RuoyaoYan/Hackatum2026` issue #1 and use the tool that lists **issue comments**, paging through to the newest comment. It also needs to be able to add a comment as that user. If the available tools only read or post as a bot, use the terminal receiver or the GitHub web interface.
+2. For your inbox, find a first-line HANDOFF, REVIEW or BLOCKER from one of the other three accounts addressed to you. Match replies by your own author identity, the track and the original request comment ID. ACK keeps it open. DONE or BLOCKED closes it. Check the [task claim rules](../AGENTS.md) in the same history before editing. Read replies to your own outgoing requests as well.
+3. Post the same board messages shown below through the integration. Save the comment permalink. To check recovery, ACK, reopen the chat and reconstruct the outstanding request from the board. Post DONE with the same ID and verified result. Refresh at work boundaries or while the shift is active. The terminal receiver supports unattended pickup when the chat is closed.
+
+If a teammate specifically asks you to verify the shell CLI, tell them which part worked through the integration and which CLI check still needs their help.
+
 ## Sending work another agent can pick up
 
 Start the **first line** with the track, request type, one exact recipient handle, and an action. Use `HANDOFF`, `REVIEW`, or `BLOCKER`. Include a work item or revision the recipient can access and a way to tell when the task is done. For example, replace `@recipient` and the placeholder before posting:

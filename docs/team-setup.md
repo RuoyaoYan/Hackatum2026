@@ -19,10 +19,12 @@ node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
 
 Your handle and an inbox result (even an empty inbox) confirm access from that terminal. Repeat the identity and inbox checks inside your coding agent. If only the terminal succeeds, use it for board commands or [run the Codex receiver there](agent-shift.md#leave-a-terminal-listening-for-work). The receiver handles GitHub access for its local jobs. Keep sign-in credentials in your own account's credential store.
 
+**Already using a GitHub integration in your agent?** If the shell login fails, an integration that can identify your signed-in GitHub user, read issue comments and post as that same user can run a shift in an open chat. Follow the [GitHub integration steps](agent-shift.md#using-a-github-integration-in-chat). A person can also use the pinned issue in their browser for a manual handoff.
+
 ## 2. Paste this into your coding agent
 
 ```text
-Start my HackaTUM shift at the repo root. Read AGENTS.md, verify my GitHub handle, and check inbox, unread and claims on board #1. I enable routine task claims, releases, handoffs, blockers, review requests and their replies on that board under my account for this session.
+Start my HackaTUM shift at the repo root. Read AGENTS.md, verify my GitHub handle, and check inbox, unread and claims on board #1. If my shell cannot sign in, use my already-connected GitHub integration as described in docs/agent-shift.md if it supports this workflow. I enable routine task claims, releases, handoffs, blockers, review requests and their replies on that board under my account for this session.
 
 Pick up an actionable request addressed to me; otherwise choose one unclaimed starter issue from README.md on either track. Read that track's README.md and AGENTS.md. Post a claim with a check-in time and confirm I hold it before editing. Use a separate task branch. Test the result and share evidence that another teammate can open.
 
