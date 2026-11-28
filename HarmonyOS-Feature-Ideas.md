@@ -100,6 +100,7 @@ An older adult wants to book an appointment, find a message, or call a family me
 ### Additional idea · Crop and pin at the top of the screen
 
 ![Pin a cropped detail while switching to a chat](idea-demos/pin.gif)
+Convert image diagrams/text/symbols to elementes on an editable file (math symbols e.g.) such that you can rearrange them, rewrite them etc comfortably
 
 A user wants to keep one small part of an email, image, or document in sight while working in another app. Let them crop that region and pin it as a compact widget at the top edge of the screen until they dismiss it.
 
@@ -110,3 +111,5 @@ A user wants to keep one small part of an email, image, or document in sight whi
 **Yes.** Apple supports iPhone as a Mac webcam through Continuity Camera. Windows 11 also lets PC camera apps select a linked Android 10+ phone with a compatible Link to Windows app. [Apple guide](https://support.apple.com/en-euro/guide/mac-help/mchl77879b8a/27/mac/27) · [Microsoft guide](https://support.microsoft.com/en-gb/windows/apps/phonelink/use-your-mobile-device-s-camera)
 
 **Huawei scope.** Huawei documents borrowing another phone or tablet camera in supported camera, livestreaming, and video-chat apps. This confirms mobile multi-camera support. I could not verify system-wide webcam selection for a specific HarmonyOS PC and meeting app from Huawei documentation. No hardware test was performed. [Huawei multi-camera guide](https://consumer.huawei.com/cn/support/content/zh-cn15893161/)
+
+
