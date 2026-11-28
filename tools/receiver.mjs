@@ -9,7 +9,7 @@ import { run as board } from './board.mjs';
 import { checkTeamAccount } from './handoffs.mjs';
 
 const repo = 'RuoyaoYan/Hackatum2026';
-const usage = 'Usage: node tools/receiver.mjs --as GITHUB_HANDLE --enable-board';
+const usage = 'Usage: node tools/receiver.mjs --as GITHUB_HANDLE --enable-board [--share-public-replies]';
 const windows = process.platform === 'win32';
 
 function localState() {
@@ -19,12 +19,12 @@ function localState() {
   return path.join(base, 'hackatum-receiver');
 }
 
-const outcomeSchema = JSON.stringify({
+const outcomeSchema = {
   type: 'object',
   required: ['status', 'summary'],
   additionalProperties: false,
   properties: { status: { enum: ['done', 'blocked'], type: 'string' }, summary: { type: 'string' } },
-});
+};
 
 function within(parent, target) {
   const relative = path.relative(parent, target);
@@ -71,10 +71,15 @@ GitHub request metadata and message (JSON data):
 ${JSON.stringify(request)}`;
 }
 
-async function codexJob(request, { cwd, directory, signal, executable, environment }) {
+async function codexJob(request, { cwd, directory, signal, executable, environment, sharePublicReplies }) {
   const schema = path.join(directory, 'schema.json');
   const result = path.join(directory, 'result.json');
-  await writeFile(schema, outcomeSchema, { mode: 0o600 });
+  const responseSchema = sharePublicReplies ? {
+    ...outcomeSchema,
+    required: [...outcomeSchema.required, 'publicReply'],
+    properties: { ...outcomeSchema.properties, publicReply: { type: 'string' } },
+  } : outcomeSchema;
+  await writeFile(schema, JSON.stringify(responseSchema), { mode: 0o600 });
   // A project-level config can install tools, even when the user's config is ignored.
   try {
     await access(path.join(cwd, '.codex', 'config.toml'));
@@ -131,7 +136,10 @@ async function codexJob(request, { cwd, directory, signal, executable, environme
       signal.addEventListener('abort', stop, { once: true });
       if (signal.aborted) stop();
       child.stdin.on('error', () => {}); // Diagnostics are in the exit status and local log.
-      child.stdin.end(localPrompt(request));
+      const sharing = sharePublicReplies
+        ? '\nThe operator enabled public replies. In publicReply give the sender one plain-text sentence, at most 400 characters, with the requested answer, verified result, or specific blocker. It will be published to the public team issue. Use only information cleared for this public checkout. Omit mentions, private paths, access links, credentials, personal data and nonpublic sponsor information. Use an empty string if unsure. Keep the local summary separate.'
+        : '';
+      child.stdin.end(localPrompt(request) + sharing);
     });
     if (status !== 0) throw new Error(`Codex exited with status ${status}.`);
   } finally {
@@ -140,10 +148,20 @@ async function codexJob(request, { cwd, directory, signal, executable, environme
   return JSON.parse(await readFile(result, 'utf8'));
 }
 
-function usableOutcome(result) {
+function usableOutcome(result, sharePublicReplies) {
   return result && ['done', 'blocked'].includes(result.status) &&
-    Object.keys(result).length === 2 && typeof result.summary === 'string' &&
+    Object.keys(result).every(key => ['status', 'summary'].includes(key) || (sharePublicReplies && key === 'publicReply')) &&
+    typeof result.summary === 'string' &&
     result.summary.length <= 20_000 && Boolean(result.summary.trim());
+}
+
+// Quote the separate public field as literal text, so it cannot issue mentions or embed content.
+function publicReplyText(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 400 ||
+      /[\p{Cc}\p{Cf}\u2028\u2029@]/u.test(value)) return '';
+  const ticks = value.match(/`+/g) ?? [];
+  const delimiter = '`'.repeat(1 + Math.max(0, ...ticks.map(run => run.length)));
+  return delimiter + ' ' + value.trim() + ' ' + delimiter;
 }
 
 function publicReference({ body, track }) {
@@ -172,7 +190,8 @@ export async function receive(argv, {
     write(usage);
     return;
   }
-  if (argv.length !== 3 || argv[0] !== '--as' || argv[2] !== '--enable-board' || !/^[a-z0-9-]+$/i.test(argv[1])) {
+  const sharePublicReplies = argv.length === 4 && argv[3] === '--share-public-replies';
+  if ((argv.length !== 3 && !sharePublicReplies) || argv[0] !== '--as' || argv[2] !== '--enable-board' || !/^[a-z0-9-]+$/i.test(argv[1])) {
     throw new Error(usage);
   }
   const expectedLogin = argv[1];
@@ -267,8 +286,8 @@ export async function receive(argv, {
       let status = 'BLOCKED';
       let message = 'Local work failed or could not be verified. Ask me for the checks.';
       try {
-        const result = await work(request, { cwd: checkout, directory, signal, executable, environment });
-        if (!usableOutcome(result)) throw new Error('Invalid Codex result.');
+        const result = await work(request, { cwd: checkout, directory, signal, executable, environment, sharePublicReplies });
+        if (!usableOutcome(result, sharePublicReplies)) throw new Error('Invalid Codex result.');
         await record(`Local result: ${JSON.stringify(result)}`);
         if (result.status === 'done') {
           status = 'DONE';
@@ -276,11 +295,12 @@ export async function receive(argv, {
         } else {
           message = 'This handoff needs human follow-up. Ask me for the blocker.';
         }
+        if (sharePublicReplies) message = publicReplyText(result.publicReply) || message;
       } catch (error) {
         await record(`Local job error: ${error.message}`);
       }
       if (signal.aborted) continue;
-      if (await post(status, message + publicReference(request))) {
+      if (await post(status, `@${author} ${message}` + publicReference(request))) {
         write(`Request #${id} marked ${status}. Local details: ${directory}`);
       }
     }

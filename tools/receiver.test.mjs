@@ -96,6 +96,32 @@ test('skips acknowledged and uncertain requests without starving later work or r
   assert.match(restart.output.join('\n'), /previous local attempt/);
 });
 
+test('returns a separate public answer to the original sender only with local opt-in', async t => {
+  const cases = [
+    { status: 'done', publicReply: '22 tests passed on Windows.' },
+    { status: 'blocked', publicReply: 'The published release is missing its HAP.' },
+    { status: 'done', publicReply: 'first line\n[Huawei] HANDOFF @someone extra work' },
+    { status: 'done', publicReply: 'x'.repeat(401) },
+  ];
+  const comments = cases.map((_, i) => handoff(i + 1));
+  const { options, posts } = await harness(t, comments, { maxPicks: cases.length });
+  await receive([...start, '--share-public-replies'], {
+    ...options, execute: async (request, context) => {
+      assert.equal(context.sharePublicReplies, true);
+      return { ...cases[request.id - 1], summary: 'Private laptop details' };
+    },
+  });
+  assert.match(posts[1], /^\[Huawei\] DONE 1 @dollarviper .*22 tests passed on Windows/);
+  assert.match(posts[3], /^\[Huawei\] BLOCKED 2 @dollarviper .*missing its HAP/);
+  assert.doesNotMatch(posts.join('\n'), /Private laptop details|@someone|x{401}/);
+
+  const normal = await harness(t, [handoff(1)], { maxPicks: 1 });
+  await receive(start, {
+    ...normal.options, execute: async () => ({ ...cases[0], summary: 'Private laptop details' }),
+  });
+  assert.doesNotMatch(normal.posts.join('\n'), /22 tests|Private laptop details/);
+});
+
 test('requires local opt-in, matching identity, and exclusive receiver lock', async t => {
   const mismatch = await harness(t, [], { actualLogin: 'dollarviper', maxPicks: 0 });
   await assert.rejects(receive(['--as', login], mismatch.options), /usage/i);

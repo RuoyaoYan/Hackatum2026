@@ -12,7 +12,15 @@ node tools/receiver.mjs --as YOUR_GITHUB_HANDLE --enable-board
 
 This is the local opt-in. It needs Node.js, a signed-in GitHub CLI, and a signed-in Codex CLI with support for `exec --ignore-user-config`, `--sandbox workspace-write`, structured output, and the feature switches in the receiver. There are no npm dependencies. Confirm your handle with the board's `whoami` command. Keep this terminal open. Each new trusted request starts one Codex job under your account's usage allowance. Ctrl+C ends the shift.
 
-The receiver posts ACK, runs local work in the checkout, and reports DONE or BLOCKED. Only fixed status text and an eligible public track checklist link go back automatically. Code changes, the detailed result, and logs stay on the laptop. The receiver prints their directory. Use the chat mode below to share public-safe details, request another teammate's help, or finish a handoff requiring interactive tools or access to an external service.
+The receiver posts ACK, runs local work, and tags the sender on DONE or BLOCKED. The default reply contains a fixed status. The detailed result and logs stay on the laptop in the directory printed by the receiver.
+
+When all material in a checkout is cleared to share publicly, you can enable a short answer with each result:
+
+```sh
+node tools/receiver.mjs --as YOUR_GITHUB_HANDLE --enable-board --share-public-replies
+```
+
+This option publishes a separate, model-written sentence on issue #1 without human preview. For example, a clean-install review can report the tested API level and launch result. The local summary and logs stay private. Leave this option off for a checkout containing restricted Optiver data or credentials. Use the chat mode below to choose what to share manually, send follow-up requests, or work with interactive tools.
 
 If the terminal stops after ACK, inspect the request in `inbox`, the local result directory and the checkout before resuming in a chat. If a post's outcome is uncertain, check board history first. A restarted receiver skips work that already has an acknowledgment or local attempt and can take later requests. After an unclean exit, the error message gives the lock path and PID. Check that both the old receiver and its Codex job have stopped before removing that specific lock. Preserve the per-request records.
 
@@ -20,7 +28,7 @@ If the terminal stops after ACK, inspect the request in `inbox`, the local resul
 
 Paste this into your open Codex, Claude Code, or other shell-capable agent session:
 
-> Start my HackaTUM shift. Read AGENTS.md and docs/agent-shift.md. I enable routine Optiver and Huawei board posts under my signed-in GitHub account for this session. Check my inbox now, at task boundaries, and before ending a task. When idle, use the bounded next command repeatedly until I stop the shift. Pick up trusted requests addressed to me, acknowledge each one, do the authorized local work, and reply with public-safe evidence or a blocker.
+> Start my HackaTUM shift. Read AGENTS.md and docs/agent-shift.md. I enable routine Optiver and Huawei board posts under my signed-in GitHub account for this session. Check my inbox now, at task boundaries, and before ending a task. At the same checkpoints, check unread for replies to requests I sent and resume the dependent task when the answer unblocks it. When idle, repeat a bounded next wait and an unread check until I stop the shift. Pick up trusted requests addressed to me, acknowledge each one, do the authorized local work, and reply with public-safe evidence or a blocker.
 
 ```sh
 node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
@@ -28,6 +36,8 @@ node tools/board.mjs next --repo RuoyaoYan/Hackatum2026 --issue 1 --interval 15 
 ```
 
 `inbox` lists outstanding requests, including ones acknowledged before a restart. `next` waits for the oldest open request addressed to the signed-in account. Seeing a message in `read` or `unread` does not remove it from the inbox. After a timeout, check again while the shift is active. If the network or sign-in fails, surface the error and restore access before resuming.
+
+When waiting for an answer to a request you sent, check `unread` at task boundaries or run `wait`. A terminal status from the foreground receiver mentions the sender and includes the original request ID. Use that ID to reconnect the answer to the work it unblocks.
 
 ## Sending work another agent can pick up
 
