@@ -1,39 +1,36 @@
 # CalmGuard
 
-CalmGuard is a proposed Huawei track project for older adults who want to use their own phones independently. The team is still considering First Contact. This is the agreed scope for a CalmGuard prototype if selected. Its emulator and hardware capabilities still need testing.
+CalmGuard helps someone use their own phone independently. Imagine receiving a text that says the electricity will be cut off today. A scam warning leaves the parent wondering, **“Do I actually owe anything?”** CalmGuard would offer to check the real account, leaving the decision with the person holding the phone.
 
-Imagine getting a text that says your electricity bill is overdue. “This link looks suspicious” leaves you with the original question. **Do I actually owe anything?** CalmGuard would pause the link and offer to open your provider’s billing page. You can check for yourself, ask someone about this one message, or open the original link.
+**The first version has two risk checks, one warning card and one locally learned preference.** It is a candidate for the Huawei track alongside First Contact. The build and user trials are still ahead.
 
-## What the phone owner gets
+## Two moments on the phone
 
-- **One opt-in.** In the intended product, choose *Turn on CalmGuard* once inside Huawei Care Mode. In the prototype, the installable app presents the same choice and names the surfaces it covers. Read a short explanation and use the phone normally. Protection against recognizable hazards starts on day one. A family member can help set it up. The phone owner decides when to enable it, what to open and whom to ask.
-- **A routine learned on the phone.** The first build remembers which verified route you use to check your electricity bill. It uses the current call and connection only to decide whether switching Wi-Fi off would interrupt you. There is nothing to label. The longer-term aim is to learn routines across supported apps, calls and websites. Each additional integration needs its own access and accuracy tests. Raw activity histories, call audio and transcripts are outside the design.
-- **Quiet during ordinary use.** Visit a new website, call at a different hour or go back and forth in Settings. Those actions alone stay silent. A known impersonation attempt can still trigger a warning after repeat visits or when the message comes from a familiar contact. Dismissing an earlier warning grants no trust.
-- **A choice you can act on.** Each warning names the consequence, offers a way to keep doing what you meant to do and gives the original action a clear one-tap label. Text follows your system size. Touch users tap once, and screen-reader users activate a choice with their usual gesture. The system reader announces the focused warning once. The app speaks only if you select *Read aloud*. A warning stays available while its action is still pending. Back cancels it.
-- **Help with one item.** Choose *Ask someone*, select a recipient, preview the exact text and tap *Send*. Cancel to return to the same decision. Warnings and overrides stay private. There is no family digest.
-- **Little work while idle.** The proposed guard wakes for supported events and checks risk locally. Ordinary use needs no routine screen scanning or cloud calls. On a small screen, actions remain reachable at large text sizes. A locked screen conceals bill details. If battery saver or missing permissions limit coverage, Care Mode names the affected feature when you next open it. The team still needs to measure response time and battery cost on named hardware.
-
-## Two moments to demonstrate
-
-| Start on the phone | What the judge should see |
+| Situation | What the parent experiences |
 | --- | --- |
-| Open a staged electricity SMS in a separate messaging app and tap its payment link. | The link points to a known imitation of the Demo Energy payment page. Before it opens, the guard explains this and offers *Check my bill*. The provider app and its registered portal are two independently verified routes to the same fictional account. Prior use can suggest which route to offer first. The provider fixture shows **€0 due** or **€42 due**. Even an exact match with the SMS proves nothing about its sender or link. |
-| Turn Wi-Fi off using the same switch twice under different conditions. | With no dependent call, the switch turns Wi-Fi off silently. With an active call that depends on Wi-Fi and no fallback connection, the guard pauses **before** the state changes. *Keep Wi-Fi on* preserves the call. *Turn Wi-Fi off and disconnect the call* performs the real change in one tap. |
+| **A suspicious bill.** The parent taps a link in a staged overdue-bill text. | Before the link opens, a card explains the specific concern. *Check my bill* opens the independently verified Demo Energy account. It shows **€0 due** or **€42 due**. Even if the text also demanded €42, the sender remains unverified. *Open message link anyway* takes one tap and opens an inert destination in the demo. |
+| **An accidental disconnect.** The parent taps the Wi-Fi switch. | During ordinary use it works silently. If the current call depends on Wi-Fi and has no working fallback, the card appears while the call is still connected. *Keep Wi-Fi on* preserves the conversation. *Turn off Wi-Fi* carries out the original choice. |
 
-The bill flow should also work with an empty routine. If one route is missing, offer the other only after verifying it. If neither can be verified, suggest opening the provider’s app independently or using contact details on a printed bill. When offline, explain that a current balance is unavailable. A staged provider response is labeled wherever an amount appears.
+## What makes it comfortable
 
-**What counts as a working demo.** Leave CalmGuard in the background and open the bill message in a different installed app on the emulator. Show the destination waiting for the owner’s choice. For Wi-Fi, an initial check of the API 26 Oniro emulator found an Ethernet interface and no wireless interface. The Huawei ADY-AL00 on API 23 exposed a wireless interface. Pre-change access, signing and call behavior there are unverified. If stock Settings cannot pause the change, a separate cooperating Wi-Fi control is approved. Name it on screen and prove a real switch on a capable target. A simulated switch can exercise the decision logic only.
+- **Enable it once.** The product belongs inside Huawei Care Mode. The prototype has a clearly labeled CalmGuard opt-in and shows which surfaces it covers. A child can help with setup. The phone owner makes the choices.
+- **No training chores.** When the parent successfully checks a fresh bill through a verified route, the phone remembers a small count. It can suggest their usual route next time. On day one, it offers a verified route without claiming to know their habits. Familiarity never certifies a sender or destination.
+- **Silence is the default.** A first visit, an unfamiliar number, or a pause in Settings alone produces no warning. The first build uses supported call and connectivity events only for the Wi-Fi decision. The guard keeps local patterns and discards raw activity. It needs no call audio, transcript, screenshots or browsing diary.
+- **One clear choice at a time.** The card names the consequence and offers a useful action plus a one-tap way to continue. Text follows the owner's font setting. Screen-reader users activate controls with their usual gesture and hear the focused warning once. Otherwise the app speaks only on *Read aloud*. Back cancels the pending action.
+- **Help stays voluntary.** *Ask someone* opens a preview for this incident. The parent chooses the recipient and whether to send. There is no automatic family alert. Disabling protection stops observation, and a separate control clears the learned routine.
 
-## What happens inside the phone
+## What the team builds
 
-1. The app that owns the link or switch briefly holds the pending action. The guard can act only on surfaces that support this handoff. Merely running a background process gives it no control over another app.
-2. A local rule asks whether there is evidence of harm right now. On a harmless first visit the action goes straight through. On a risky bill link, the phone can say *“This message links to a copy of Demo Energy’s payment page. Check your account with Demo Energy?”* The person chooses.
-3. The verified provider shows the amount. The guard learns a preference only after that provider confirms a fresh visit to the bill. If the message and the account both say €42, the parent still sees *“Demo Energy shows €42 due. The link in the message is still unverified.”* Normal visits to the provider do not need that extra line.
+An external app holds the pending tap. A background CalmGuard component checks a small set of current facts locally. Its two explainable rules cover a known impersonation in the billing fixture and a Wi-Fi change that would cut off a live call. Its learner only ranks verified billing routes. The foreground app acts once on the parent's choice.
 
-## After the hackathon
+Use one fictional utility account with two registered entry points, **Bills** and **Account home**. Both can live in the same separately installed provider fixture. A fresh status view teaches the preference. A missing or unverified destination falls back to instructions for checking independently. A dated cached result stays labeled. If the provider cannot refresh, the phone says so. No money moves in this demonstration.
 
-Phase 2 would let the owner ask a Celia-style assistant to explain the current screen, change brightness or Wi-Fi, or read a selected message aloud. Other examples include diagnosing a connection, logging a yoga session in a supported fitness app, or guiding the owner through registration. Each action would be limited to the user’s request and available permissions, with confirmation of consequential changes. Phase 1 centers on the bill and the call.
+**Start on the emulator.** Observe a real tap in the external inbox, a background decision, and the actual fixture bill appearing in the provider app. Then add the paired Wi-Fi demonstration on a target with a real wireless connection. The connected API 26 emulator exposes Ethernet. The connected Huawei handset reports HarmonyOS 6.1.0, API 23 and a WLAN interface. It still needs a successful launch of a Huawei-signed build. A separate cooperating control is acceptable if it can pause a real authorized Wi-Fi change and is labeled on screen. Its signing, radio privileges, call survival, battery cost and usability still need testing.
 
-The early concept also considered call transcription, crowdsourced number reports, caregiver dashboards and personal rewards. These are outside the agreed first build. The family member can be the buyer or setup helper. The phone owner remains in control of the device and each disclosure.
+## Later
 
-The team handoff covers [interfaces](interfaces.md), the [implementation plan](implementation-plan.md) and [judging and research](judging-and-research.md).
+Broader Phase 1 coverage can add supported calls, websites and app actions one proven integration at a time. Phase 2 is a Celia-style assistant the parent can ask to explain a screen, adjust brightness, diagnose a connection, log a yoga session or read a selected message. The general assistant, a cloud advisor, caregiver dashboard, community number reports, and rewards are outside this first build.
+
+The people on the team choose which route and help controls to expose and what Wi-Fi result to put on stage. [Human feature decisions](https://github.com/RuoyaoYan/Hackatum2026/issues/16)
+
+Start with the [implementation plan and unassigned tasks](implementation-plan.md). The [shared interface](interfaces.md) lets four people begin in parallel. The [research and judging evidence](judging-and-research.md) explain the originality claim, tests and device limits.
