@@ -15,6 +15,8 @@ OpenAI Codex coordinated GPT-6.2 Astra and Sol advisers, independent source rese
 
 Read-only HDC preflight verified target APIs, ABIs and interface presence. A second check on the physical ADY-AL00 confirmed HarmonyOS 6.1.0 and product build 6.1.0.105 separately from its API level. An installable commercial signature is still outstanding. The final feature and pitch choices belong to the team on [issue #16](https://github.com/RuoyaoYan/Hackatum2026/issues/16). No CalmGuard build, runtime inference, battery or usability result is claimed here. The initial runtime design uses bounded on-device frequency learning and deterministic current-harm rules with no cloud model requirement. Planned inputs, retention, failure behavior and validation are in the [v1 contract](ElderSafetyNet/interfaces.md). The implementation team should update this log with the actual runtime, configuration, prompts, device tests, failures and human validation as work lands.
 
+When the team asked where to find the features, Codex consolidated the agreed behavior into a [numbered V1 feature list](ElderSafetyNet/README.md#v1-feature-list) and added a direct link from the Huawei track README.
+
 ## Log each AI-assisted change
 
 Record the date and task link, model or service and version where available, agents, MCP servers, skills and other tools used. Include the main prompts, reusable instructions and configuration, the outputs incorporated into the app, and the human review or tests supporting them. Capture failures, known limitations and lessons. Remove credentials, personal data and confidential information from the published log.
