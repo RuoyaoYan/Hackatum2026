@@ -4,6 +4,8 @@ The first engineering question is whether a parent still has time to choose when
 
 This is a build plan for the CalmGuard candidate. The seven implementation issues are unassigned. The first four can begin together if the team pursues it. Check the [feature list](README.md), [v1 interface contract](interfaces.md) and [judging evidence](judging-and-research.md) before editing.
 
+**What already exists in this team.** At the planning handoff the shared Huawei project contained guidance, illustrative media and coordination tooling. The separate First Contact effort had already checked the SDK, signing paths and emulator launch with its own Bluetooth prototype. Reuse that setup and respect its workspace. CalmGuard still needs the cross-app pre-action hold, the local route learner, the warning, the independent provider and both end-to-end proofs. The first build issue links the prior environment check. [Recorded environment result](https://github.com/RuoyaoYan/Hackatum2026/issues/4#issuecomment-7243140777)
+
 ## First-version cutoff
 
 Build one thin slice all the way through before expanding it. On the emulator, tap the staged bill link in the external host, receive a genuine background decision and open the separately trusted provider account. Add the two bill states, learned route and quiet control to that same slice. The second scenario reuses the very same policy boundary and warning card for the paired Wi-Fi test. Keep consent, one-activation control and truthful fixture labels in the first slice.
@@ -12,9 +14,11 @@ The bill path needs three small packages. Use a guard, an external demo host and
 
 Freeze this scope once the two outcomes work. The deeper compatibility and power checks below tell the team what it can claim when it ships. Each can be prepared in parallel. Broader source discovery, additional threat types, dashboards, widgets, a cloud LLM and Phase 2 are follow-up work.
 
+The result should make the two facts independently understandable. For example, show “€42 due on your Demo Energy account. The text sender is still unverified.” Test this with a fresh account result and the same text demanding €42. Ask where the amount came from and what it establishes about the text.
+
 ## Human feature decision
 
-The team has an open [human decision task](https://github.com/RuoyaoYan/Hackatum2026/issues/16) for the placement of the learned route choice, the details that a parent may choose to share, and which Wi-Fi outcome the live pitch can claim. One person may volunteer to facilitate. The team records its choices and evidence before freezing features for judging. Engineering can proceed with the stated defaults.
+The team has an open [human decision task](https://github.com/RuoyaoYan/Hackatum2026/issues/16) for the placement of the learned route choice, the details that a parent may choose to share, and which Wi-Fi outcome the live pitch can claim. One person may volunteer to facilitate. Compare the unguarded stock path with the fixture before claiming a new feature. Record the team's choices and evidence before freezing features for judging. Engineering can proceed with the stated defaults.
 
 ## Pick up work
 

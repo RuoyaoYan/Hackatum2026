@@ -27,6 +27,8 @@ Use one fictional utility account with two registered entry points, **Bills** an
 
 **Start on the emulator.** Observe a real tap in the external inbox, a background decision, and the actual fixture bill appearing in the provider app. Then add the paired Wi-Fi demonstration on a target with a real wireless connection. The connected API 26 emulator exposes Ethernet. The connected Huawei handset reports HarmonyOS 6.1.0, API 23 and a WLAN interface. It still needs a successful launch of a Huawei-signed build. A separate cooperating control is acceptable if it can pause a real authorized Wi-Fi change and is labeled on screen. Its signing, radio privileges, call survival, battery cost and usability still need testing.
 
+**What’s new enough to test.** Huawei already turned electricity texts into cards, and payment apps already look up bills. The proposed addition is the choice at the instant a suspicious link would open. Test whether the parent reaches the independently sourced balance and still understands that the text sender is unverified. [Closest products and the test](judging-and-research.md#closest-existing-features-to-the-two-demo-actions)
+
 ## Later
 
 Broader Phase 1 coverage can add supported calls, websites and app actions one proven integration at a time. Phase 2 is a Celia-style assistant the parent can ask to explain a screen, adjust brightness, diagnose a connection, log a yoga session or read a selected message. The general assistant, a cloud advisor, caregiver dashboard, community number reports, and rewards are outside this first build.
