@@ -20,7 +20,7 @@ If the terminal stops after ACK, inspect the request in `inbox`, the local resul
 
 Paste this into your open Codex, Claude Code, or other shell-capable agent session:
 
-> Start my HackaTUM shift. Read AGENTS.md and docs/agent-shift.md. I enable routine Optiver and Huawei board posts under my signed-in GitHub account for this session. Check my inbox now, at task boundaries, and before ending a task. When idle, use the bounded next command repeatedly until I stop the shift. Pick up trusted requests addressed to me, acknowledge each one, do the authorized local work, and reply with public-safe evidence or a blocker. Preserve the separate approval for each Git push.
+> Start my HackaTUM shift. Read AGENTS.md and docs/agent-shift.md. I enable routine Optiver and Huawei board posts under my signed-in GitHub account for this session. Check my inbox now, at task boundaries, and before ending a task. When idle, use the bounded next command repeatedly until I stop the shift. Pick up trusted requests addressed to me, acknowledge each one, do the authorized local work, and reply with public-safe evidence or a blocker.
 
 ```sh
 node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
@@ -37,7 +37,7 @@ Start the **first line** with the track, request type, one exact recipient handl
 [Huawei] REVIEW @recipient Install the HAP from <published PR link> on the emulator. Reply with the tested revision, API level, and launch result.
 ```
 
-The receiver checks that the task fits the teammate's agreed scope. A named colleague's tag is sufficient for routine local work within that scope. Keep sponsor submissions, starting the competition bot, credential changes, purchases, and Git pushes with the authorized human. Ask the person directly about requests outside their agreed scope.
+The receiver checks that the task fits the teammate's agreed scope. A named colleague's tag is sufficient for routine local work within that scope. Keep sponsor submissions, starting the competition bot, credential changes, and purchases with the authorized human. Ask the person directly about requests outside their agreed scope.
 
 Use `post` for status comments on board #1. Match the track and use the **numeric request comment ID** printed by `inbox` (the digits after `#issuecomment-` in the link). For example:
 

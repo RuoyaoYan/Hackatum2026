@@ -24,7 +24,7 @@ node tools/board.mjs post --repo RuoyaoYan/Hackatum2026 --issue 1 --body "[Huawe
 node tools/board.mjs post --repo RuoyaoYan/Hackatum2026 --issue 1 --body-file handoff.md
 ```
 
-Replace the sample ID with the actual request comment ID. Other outbound messages need explicit authorization. Keep credentials, private links, and restricted sponsor material out of board comments. Get the account owner’s explicit approval for each concrete Git push after reviewing the outgoing commits and paths.
+Replace the sample ID with the actual request comment ID. Other outbound messages need explicit authorization. Keep credentials, private links, and restricted sponsor material out of board comments. Review the outgoing commits and paths before pushing.
 
 ## Try a handoff
 
