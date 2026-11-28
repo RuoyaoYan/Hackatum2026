@@ -9,6 +9,16 @@ All four of us work on either project. A task issue says what to deliver. A temp
 3. If you need the coordination checkout, run `git clone https://github.com/RuoyaoYan/Hackatum2026.git`. Open it in Codex, Claude Code, or any other shell-capable agent. If you already cloned the repo, update a clean main branch with `git pull --ff-only`. After cloning, run `cd Hackatum2026` in that terminal. Use the same startup prompt below for all four teammates.
 4. From the checkout root, run `gh auth login --hostname github.com --web` if needed. Run `node tools/board.mjs whoami --repo RuoyaoYan/Hackatum2026 --issue 1` and check that it reports **your** GitHub handle. If the CLI selected another saved account, use `gh auth switch --hostname github.com --user YOUR_GITHUB_HANDLE` and repeat the check. If you want Codex to pick up work while your chat is idle, use [the optional terminal receiver](agent-shift.md#leave-a-terminal-listening-for-work) in its own checkout. End the chat shift before starting the receiver; stop the receiver before resuming pickup in chat.
 
+**If sign-in opens a browser but the board reports HTTP 401**, open PowerShell on Windows or Terminal on macOS under your own user account. From the repo run:
+
+```sh
+gh auth login --hostname github.com --web
+gh api user --hostname github.com --jq .login
+node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
+```
+
+Your handle and an inbox result (even an empty inbox) confirm access from that terminal. Repeat the identity and inbox checks inside your coding agent. If only the terminal succeeds, use it for board commands or [run the Codex receiver there](agent-shift.md#leave-a-terminal-listening-for-work). The receiver handles GitHub access for its local jobs. Keep sign-in credentials in your own account's credential store.
+
 ## 2. Paste this into your coding agent
 
 ```text
