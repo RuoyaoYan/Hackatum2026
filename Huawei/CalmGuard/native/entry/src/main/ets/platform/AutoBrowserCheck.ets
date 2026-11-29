@@ -10,12 +10,15 @@ import deviceInfo from '@ohos.deviceInfo';
 import { ObservationV1 } from '../integrated/CalmGuardModel';
 import { autoBrowserEnabled, autoBrowserGeneration } from './ProtectionState';
 import { ownerDecision, refreshBrowserOwnerProfile } from './OwnerModel';
+import { BROWSER_REVISION_FIELDS, BROWSER_SESSION_FIELDS, hasBrowserEventFields } from './BrowserEventFields';
 import { SAFE_NEXT_STEP } from '../integrated/ScamCheck';
 import { warningHost } from '../warning/WarningHost';
 
 const PREFIX = 'org.hackatum.calmguard.auto.';
 export const BROWSER_PEER = 'org.hackatum.calmguard.browserfixture';
 const LEASE_MS = 2500;
+const CUE_FIELDS: string[] = ['urgency', 'credentialRequest', 'unusualPayment'];
+const RESULT_FIELDS = [...BROWSER_SESSION_FIELDS, ...CUE_FIELDS];
 let run = 0;
 let started = false;
 let systemContext: common.Context | undefined;
@@ -107,21 +110,24 @@ function receive(data: events.CommonEventData, confirmForeground: () => Promise<
   const revision = p['revision'] as string;
   if (!/^[0-9a-f]{32}$/.test(revision)) return;
   if (data.event === PREFIX + 'ready') {
-    if (Object.keys(p).length === 1) ready(revision);
+    if (hasBrowserEventFields(p, BROWSER_REVISION_FIELDS)) ready(revision);
     return;
   }
   const e = episode;
   if (!e || e.revision !== revision) return;
-  if (data.event === PREFIX + 'invalid') { closeEpisode(); return; }
+  if (data.event === PREFIX + 'invalid') {
+    if (hasBrowserEventFields(p, BROWSER_REVISION_FIELDS)) closeEpisode();
+    return;
+  }
   if (p['challenge'] !== e.challenge || p['generation'] !== e.generation) return;
   if (!current(e)) { closeEpisode(); return; }
   if (data.event === PREFIX + 'visible') {
-    if (e.answered && Object.keys(p).length === 3) renew(e);
+    if (e.answered && hasBrowserEventFields(p, BROWSER_SESSION_FIELDS)) renew(e);
     return;
   }
-  if (data.event !== PREFIX + 'result' || e.answered || Object.keys(p).length !== 6) return;
+  if (data.event !== PREFIX + 'result' || e.answered || !hasBrowserEventFields(p, RESULT_FIELDS)) return;
   const o = new ObservationV1();
-  for (const field of ['urgency', 'credentialRequest', 'unusualPayment']) {
+  for (const field of CUE_FIELDS) {
     const flag = p[field];
     if (flag !== 'yes' && flag !== 'no') return;
     o.facts[field] = flag as string;
