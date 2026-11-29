@@ -11,6 +11,7 @@ test('background Wi-Fi uses real model gates, exact enrolled AP, OS callbacks, o
   const ap = '72:11:22:33:44:55';
   const other = '72:11:22:33:44:66';
   let radio = true, unlocked = true, enabled = false, gen = 1, now = 10000, bearer = 1, conn = 4;
+  let defaultPresent = true, lookupFails = false;
   let nearby: string[] = [], netRemoved = 0, launched = 0, shown = 0, lost = 0, reads = 0;
   let registered: ((e: {code:number}) => void) | undefined;
   type Card = { id: string, choices: string[], current: () => boolean, choose: (choice:string) => Promise<string>, closed: () => void };
@@ -22,7 +23,7 @@ test('background Wi-Fi uses real model gates, exact enrolled AP, OS callbacks, o
       getScanInfoList: () => { reads++; return nearby.map(bssid => ({bssid})); },
       on:(name:string,cb:(v:number)=>void)=>wifi.set(name,cb),
       off:(name:string,cb:(v:number)=>void)=>{if(wifi.get(name)===cb)wifi.delete(name);} }],
-    ['@ohos.net.connection',{ NetBearType:{BEARER_CELLULAR:0,BEARER_WIFI:1}, getDefaultNetSync:()=>({netId:5}),
+    ['@ohos.net.connection',{ NetBearType:{BEARER_CELLULAR:0,BEARER_WIFI:1}, hasDefaultNetSync:()=>{if(lookupFails)throw Error();return defaultPresent;}, getDefaultNetSync:()=>({netId:5}),
       getNetCapabilitiesSync:()=>({bearerTypes:[bearer]}),createNetConnection:()=>({
         on:(name:string,cb:()=>void)=>net.set(name,cb), register:(cb:(e:{code:number})=>void)=>{registered=cb;},
         unregister:()=>{netRemoved++;} }) }],
@@ -98,6 +99,20 @@ test('background Wi-Fi uses real model gates, exact enrolled AP, OS callbacks, o
     assert.equal(shown,3,'radio-off alone cannot claim a saved place');
     await scan();assert.equal(shown,4);assert.deepEqual(card!.choices,['turnOnWifi','keepMobileData']);
     anchor.forgetAccessPoint(context);assert.equal(card!.current(),false);await scan();assert.equal(lost,2);
+    // Offline is confirmed twice by NetManager. A failure, Ethernet or a stale scan cannot stand in for it.
+    radio=true;bearer=1;conn=4;anchor.rememberAccessPoint(context);conn=6;
+    now+=301000;defaultPresent=false;lookupFails=true;await scan();assert.equal(shown,4);
+    lookupFails=false;net.get('netLost')!();await settle();assert.equal(shown,4,'no fresh offline scan');
+    defaultPresent=true;bearer=3;await scan();assert.equal(shown,4,'Ethernet is a real bearer');
+    defaultPresent=false;nearby=[other];await scan();assert.equal(shown,4);
+    nearby=[ap];await scan();assert.equal(shown,5);active=card!;
+    assert.deepEqual(active.choices,['useKnownWifi','stayOffline']);
+    defaultPresent=true;assert.match(await active.choose('useKnownWifi'),/changed/);assert.equal(launched,1);
+    net.get('netAvailable')!();await settle();
+    now+=301000;defaultPresent=false;await scan();active=card!;assert.equal(await active.choose('useKnownWifi'),'Opened WLAN');
+    assert.equal(launched,2);active.closed();card=undefined;
+    now+=301000;await scan();active=card!;assert.match(await active.choose('stayOffline'),/Staying offline/);
+    active.closed();card=undefined;now+=301000;await scan();assert.equal(shown,7,'Stay offline survives new scans');
     const late=wifi.get('wifiScanStateChange')!;
     enabled=false;gen++;late(1);assert.equal(wifi.size,0);const n=reads;late(1);await settle();assert.equal(reads,n);
     enabled=true;service.start();const callback=registered!;const before=netRemoved;

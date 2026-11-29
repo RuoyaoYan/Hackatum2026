@@ -18,6 +18,7 @@ class WifiEpisode {
   generation: number = generation('wifi');
   anchor: string = '';
   radio: boolean = false;
+  offline: boolean = false;
   expires: number = 0;
 }
 
@@ -35,6 +36,7 @@ export class BackgroundWifi {
   private expiry: number = -1;
   private ticket: number = 0;
   private episode?: WifiEpisode;
+  private offlineScan: number = -1;
   private scanWhileOff: number = -1;
   private scanEvent?: (state: number) => void;
   private wifiEvent?: (state: number) => void;
@@ -68,7 +70,11 @@ export class BackgroundWifi {
       this.scanEvent = (state: number): void => {
         if (this.ticket !== ticket) return;
         try {
-          this.scanWhileOff = state === 1 && !wifiManager.isWifiActive() ? now() : -1;
+          this.offlineScan = -1;
+          const active = wifiManager.isWifiActive();
+          this.scanWhileOff = state === 1 && !active ? now() : -1;
+          if (state === 1 && active && deviceInfo.productModel === 'ohos' && connection.hasDefaultNetSync() === false &&
+            wifiManager.getLinkedInfoSync().connState === wifiManager.ConnState.DISCONNECTED) this.offlineScan = now();
           if (state !== 1) { this.close(); return; }
           changed();
         } catch { this.close(); }
@@ -76,6 +82,7 @@ export class BackgroundWifi {
       this.wifiEvent = (): void => {
         if (this.ticket !== ticket) return;
         this.scanWhileOff = -1;
+        this.offlineScan = -1;
         changed();
       };
       wifiManager.on('wifiScanStateChange', this.scanEvent);
@@ -105,6 +112,7 @@ export class BackgroundWifi {
     if (this.timer >= 0) clearTimeout(this.timer);
     this.timer = -1;
     this.scanWhileOff = -1;
+    this.offlineScan = -1;
     if (this.scanEvent) {
       try { wifiManager.off('wifiScanStateChange', this.scanEvent); } catch { /* Service already gone. */ }
     }
@@ -135,27 +143,35 @@ export class BackgroundWifi {
     if (recheck && (at >= e.expires || this.episode !== e)) return undefined;
     const anchor = loadAnchor(this.context);
     if (!anchor || (recheck && e.anchor !== anchor.digest)) return undefined;
-    const net = connection.getDefaultNetSync();
-    if (net.netId <= 0) return undefined;
-    const types = connection.getNetCapabilitiesSync(net).bearerTypes;
+    const hasDefault = connection.hasDefaultNetSync();
+    if (hasDefault !== true && hasDefault !== false) return undefined;
+    const offline = !hasDefault;
+    if (offline && (deviceInfo.productModel !== 'ohos' || this.offlineScan < 0 ||
+      at < this.offlineScan || at - this.offlineScan > 20000)) return undefined;
+    if (recheck && e.offline !== offline) return undefined;
+    const net = hasDefault ? connection.getDefaultNetSync() : undefined;
+    if (net && net.netId <= 0) return undefined;
+    const types: connection.NetBearType[] = net ? connection.getNetCapabilitiesSync(net).bearerTypes : [];
     const radio = wifiManager.isWifiActive();
     if (recheck && e.radio !== radio) return undefined;
     const declined = declinedAccessPoint(this.context) === anchor.digest;
-    if (types.length !== 1) return undefined;
+    if (!offline && types.length !== 1) return undefined;
     if (types[0] === connection.NetBearType.BEARER_WIFI && radio && declined) {
       // Successful return to the remembered AP ends the prior cellular episode.
       if (connectedToAnchor(anchor, wifiManager.getLinkedInfoSync())) setDeclinedAccessPoint(this.context, '');
       return undefined;
     }
-    if (types[0] !== connection.NetBearType.BEARER_CELLULAR || declined) return undefined;
+    if ((!offline && types[0] !== connection.NetBearType.BEARER_CELLULAR) || (offline && !radio) || declined) return undefined;
     if (radio) {
       // Scanning, association, authentication, obtaining an address, connected and unknown all stay quiet.
       if (wifiManager.getLinkedInfoSync().connState !== wifiManager.ConnState.DISCONNECTED) return undefined;
     } else if (this.scanWhileOff < 0 || at < this.scanWhileOff || at - this.scanWhileOff > 20000) {
       return undefined;
     }
-    if (!scannedAnchor(anchor) || net.netId !== connection.getDefaultNetSync().netId ||
+    if (!scannedAnchor(anchor) || connection.hasDefaultNetSync() !== hasDefault ||
+      (net && net.netId !== connection.getDefaultNetSync().netId) ||
       radio !== wifiManager.isWifiActive()) return undefined;
+    e.offline = offline;
     e.anchor = anchor.digest;
     e.radio = radio;
     const o = new ObservationV1();
@@ -167,7 +183,7 @@ export class BackgroundWifi {
     o.atMs = at;
     o.context.bucketId = 'ctx-' + anchor.digest.slice(0, 16);
     o.context.localTimeBand = ['morning', 'afternoon', 'evening', 'night'][timeBand(new Date().getHours())];
-    o.facts['transport'] = 'cellular';
+    o.facts['transport'] = offline ? 'offline' : 'cellular';
     o.facts['wifiOn'] = radio ? 'yes' : 'no';
     o.facts['savedPlaceMatch'] = 'yes';
     o.facts['freshKnownNetwork'] = 'yes';
@@ -201,9 +217,9 @@ export class BackgroundWifi {
       const current = (): boolean => this.eligible(e);
       const choice = async (picked: string): Promise<string> => {
         if (!current()) return 'Wi-Fi changed. The reminder was closed.';
-        if (picked === 'keepMobileData') {
+        if (picked === (e.offline ? 'stayOffline' : 'keepMobileData')) {
           setDeclinedAccessPoint(this.context, e.anchor);
-          return 'Kept mobile data for this visit.';
+          return e.offline ? 'Staying offline for this visit.' : 'Kept mobile data for this visit.';
         }
         if ((e.radio && picked === 'useKnownWifi') || (!e.radio && picked === 'turnOnWifi')) return this.openSettings();
         return 'Wi-Fi choice unavailable.';

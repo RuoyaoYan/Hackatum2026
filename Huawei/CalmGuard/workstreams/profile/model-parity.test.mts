@@ -97,6 +97,24 @@ test('ArkTS port matches under random operation sequences (decide, feedback, lea
   assert.ok(decisions > 2000 && warnings > 200 && learned > 100, `exercised ${decisions} decisions, ${warnings} warnings, ${learned} learns`);
 });
 
+test('offline familiar Wi-Fi has its own reason and requires every offline gate in both scorers', () => {
+  const start = fixtures.savedPlace.observation;
+  const facts = { ...start.facts, transport: 'offline', wifiOn: 'yes', freshKnownNetwork: 'yes',
+    savedPlaceMatch: 'yes', osReconnecting: 'no', declinedThisVisit: 'no', phoneInUse: 'yes' } as const;
+  const cases = [facts, {...facts, transport:'unknown'}, {...facts, wifiOn:'no'}, {...facts, freshKnownNetwork:'no'},
+    {...facts, savedPlaceMatch:'no'}, {...facts, osReconnecting:'unknown'}, {...facts, declinedThisVisit:'yes'}] as const;
+  for (const candidate of cases) {
+    const o = { ...start, target:'oniro', facts:candidate } as ObservationV1;
+    const ts = evaluate(o, {routines:[]}).decision;
+    const ark = new ets.CalmGuardModel().decide(o).decision;
+    assert.deepEqual(plain(ark), plain(ts));
+    if (candidate === facts) {
+      assert.deepEqual(ts.reasons, ['familiarWifiWhileOffline']);
+      assert.deepEqual(ts.choices, ['useKnownWifi','stayOffline']);
+    } else assert.equal(ts.kind,'quiet');
+  }
+});
+
 test('ArkTS port rejects invalid observations the same way', () => {
   const bad: unknown[] = [
     { ...fixtures.savedPlace.observation, facts: { transport: 'cellular' } },

@@ -18,7 +18,7 @@ export struct SavedWifiAnchor {
 
   build() {
     Column({ space: 8 }) {
-      Text('Remember the connected access point at your chosen place. When mobile data is in use and the phone sees it nearby, CalmGuard can offer Wi-Fi settings.')
+      Text('Remember the connected access point at your chosen place. CalmGuard can offer Wi-Fi settings when it sees this access point nearby while you use mobile data or the emulator is offline.')
         .fontSize(16).width('100%')
       Button('Remember connected Wi-Fi').width('100%').constraintSize({ minHeight: 56 }).borderRadius(28)
         .fontSize(18).fontColor(Color.White).backgroundColor('#0A59F7').onClick(() => this.change(true))

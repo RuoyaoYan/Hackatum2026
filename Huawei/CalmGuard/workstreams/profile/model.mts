@@ -115,6 +115,15 @@ function outgoingCallPolicy(o: Obs<'outgoingCall'>): Policy {
 
 function wifiPolicy(o: Obs<'wifi'>): Policy {
   const f = o.facts;
+  if (f.transport === 'offline') {
+    const warn = { intent: 'useKnownWifi' as Choice, reason: 'familiarWifiWhileOffline' as Reason, choices: ['useKnownWifi', 'stayOffline'] as Choice[] };
+    const quiet = { intent: 'stayOffline' as Choice, reason: 'insufficientEvidence' as Reason };
+    if (yes(f.osReconnecting)) return noPolicy(quietGate('the system is already reconnecting', 'continue', 'nativeHandled'), warn, quiet);
+    const eligible = o.target === 'oniro' && yes(f.wifiOn) && yes(f.savedPlaceMatch) && yes(f.freshKnownNetwork) &&
+      yes(f.phoneInUse) && f.osReconnecting === 'no' && f.declinedThisVisit === 'no';
+    return { warn, quiet, evidenceOk: eligible, evidenceNote: 'offline and disconnected with a fresh sighting of the enrolled access point',
+      terms: eligible ? [{ label: 'enrolled access point visible while offline', points: 4 }] : [], usesRoutine: false };
+  }
   const quiet = { intent: 'keepMobileData' as Choice, reason: 'insufficientEvidence' as Reason };
   const warnOn = { intent: 'turnOnWifi' as Choice, reason: (yes(f.freshKnownNetwork) ? 'knownNetworkAvailable' : 'usualWifiHere') as Reason,
     choices: ['turnOnWifi', 'keepMobileData'] as Choice[] };

@@ -35,6 +35,9 @@ struct WarningOverlay {
       return { message: PHONE_CONTROLS_GUIDE, firstLabel: 'Keep call',
         secondLabel: oniro ? "I'll end it in Phone" : 'Open call controls' };
     }
+    if (this.decision.reasons.includes('familiarWifiWhileOffline')) {
+      return { message: 'Your saved Wi-Fi is nearby. In Settings, choose WLAN to connect.', firstLabel: 'Wi-Fi settings' };
+    }
     if ((first === 'turnOnWifi' || first === 'useKnownWifi') && deviceInfo.productModel === 'ohos') {
       return { message: WLAN_GUIDE, firstLabel: "I'll open Settings" };
     }

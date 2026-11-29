@@ -24,7 +24,7 @@ const FACT_VALUES: Record<string, Record<string, string[]>> = {
     'emergency': ['ordinary', 'service', 'personalEmergencyContact', 'unknown'], 'pocketEvidence': FLAG, 'unusualAction': FLAG,
   },
   'wifi': {
-    'transport': ['cellular', 'wifi', 'unknown'], 'wifiOn': FLAG, 'savedPlaceMatch': FLAG, 'freshKnownNetwork': FLAG,
+    'transport': ['cellular', 'wifi', 'offline', 'unknown'], 'wifiOn': FLAG, 'savedPlaceMatch': FLAG, 'freshKnownNetwork': FLAG,
     'osReconnecting': FLAG, 'declinedThisVisit': FLAG, 'phoneInUse': FLAG,
   },
   'stuck': { 'repeatedBack': FLAG, 'screenCycle': FLAG, 'retryWithoutProgress': FLAG, 'madeProgress': FLAG },
@@ -187,6 +187,15 @@ function wifiPolicy(o: ObservationV1): Policy {
   const saved: boolean = yes(f['savedPlaceMatch']);
   const wifiOff: boolean = f['wifiOn'] === 'no';
   const wifiOn: boolean = yes(f['wifiOn']);
+  if (f['transport'] === 'offline') {
+    const p = policy('useKnownWifi', 'familiarWifiWhileOffline', ['useKnownWifi', 'stayOffline'], 'stayOffline');
+    if (yes(f['osReconnecting'])) return fixedPolicy(p, quietGate('the system is already reconnecting', 'continue', 'nativeHandled'));
+    p.evidenceOk = o.target === 'oniro' && wifiOn && saved && fresh && yes(f['phoneInUse']) &&
+      f['osReconnecting'] === 'no' && f['declinedThisVisit'] === 'no';
+    p.evidenceNote = 'offline and disconnected with a fresh sighting of the enrolled access point';
+    if (p.evidenceOk) p.terms.push(new Term('enrolled access point visible while offline', 4));
+    return p;
+  }
   const p = wifiOff
     ? policy('turnOnWifi', fresh ? 'knownNetworkAvailable' : 'usualWifiHere', ['turnOnWifi', 'keepMobileData'], 'keepMobileData')
     : policy('useKnownWifi', 'knownNetworkAvailable', ['useKnownWifi', 'keepMobileData'], 'keepMobileData');

@@ -25,7 +25,7 @@ export function guidedLabels(choices: readonly string[], guidance?: WarningGuida
 const labels: Map<string, string> = new Map([
   ['keepCall', 'Keep call'], ['endCall', 'End call'], ['openCallControls', 'Open call controls'],
   ['turnOnWifi', 'Open Wi-Fi settings'], ['useKnownWifi', 'Open Wi-Fi settings'],
-  ['keepMobileData', 'Keep mobile data'], ['goHome', 'Go to Home'], ['keepGoing', 'Keep going'],
+  ['keepMobileData', 'Keep mobile data'], ['stayOffline', 'Stay offline'], ['goHome', 'Go to Home'], ['keepGoing', 'Keep going'],
   ['verifySeparately', 'Verify separately'], ['dismiss', 'Dismiss'], ['callBack', 'Call back']
 ]);
 
@@ -44,6 +44,7 @@ const messages: Map<string, string> = new Map([
 ]);
 
 export function cardTitle(feature: string, reasons?: readonly string[]): string {
+  if (feature === 'wifi' && reasons?.includes('familiarWifiWhileOffline')) return 'Connect to your familiar Wi-Fi?';
   if (feature === 'familyCallback' && reasons?.includes('missedFamilyCall')) return 'You missed a call from your selected family contact.';
   return titles.get(feature) ?? '';
 }
