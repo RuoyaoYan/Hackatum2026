@@ -162,11 +162,12 @@ export struct WarningCard {
         if (event.type === TouchType.Down) this.pressed = index
         else if (event.type === TouchType.Up || event.type === TouchType.Cancel) this.pressed = -1
       })
-      .onVisibleAreaChange([0, 1], (visible: boolean, ratio: number) => this.setVisible(index, visible && ratio >= 1))
       .onClick(() => this.onChoice(index))
     }
     // Suggested: full width. Alternative: 95% width, still large and fully operable.
     .width(index === this.suggested || this.suggested < 0 ? '100%' : '95%')
+    // Observe the fixed button slot while the native Button animates on touch.
+    .onVisibleAreaChange([0, 1], (visible: boolean, ratio: number) => this.setVisible(index, visible && ratio >= 1))
   }
 
   build() {
