@@ -12,6 +12,14 @@ Codex coordinated GPT-6.2 Astra agents for the contract and planning, and GPT-6.
 
 The checked-in ArkTS starter built with the OpenHarmony API 20 SDK. We verified a fresh launch on the API 26 Oniro OEM emulator. The same HAP failed Pura 70 signature verification. A target-specific, code-signed HAP built from the same payload installed and reached the foreground on the API 23 Pura 70 with zero requested app permissions. The starter opens a status page. [Build and evidence](docs/target-evidence.md)
 
+## Platform integration · 29 November 2026
+
+The platform request called for phone events to reach Lukas’s model, one operable cross-app warning, and explicit capability evidence for Oniro and Pura. Codex integrated the profile and warning lanes into the native Stage app and added bounded adapters for network, call, navigation and text observations. Scoped agents investigated native UI, SDK availability and model integration. The primary agent reviewed the changes and ran the public Node suite, a private Full SDK build, target-specific signing, emulator UI taps and foreground-window checks. Consent, disabled features and the explicit-feedback path are enforced in the product.
+
+Revision 3dacbff passed 55 host tests and installed on Oniro. The guest displayed the shared warning above another application and accepted a choice. Testing exposed a difference between an accepted Home operation and the foreground destination. The integration review tracks the fix and reports only observed destinations. The integrated Pura HAP passed offline signature verification while USB was unavailable. [Integration review](https://github.com/RuoyaoYan/Hackatum2026/pull/24) · [Target evidence](docs/target-evidence.md)
+
+For 8eb4d8d, Codex checked the installed permission state, exercised the card over stock Settings and a separate timing fixture, and reviewed the emulator recording. The 60 host tests and both PR jobs passed. The shared model produced the expected quiet and warning decisions from Chromium's rendered text for the two payment pages. A separate emulator-only operator test exposed an activation failure in the native Accessibility configuration library. The shared evidence distinguishes owner interactions, simulated inputs and this blocked activation. [Recorded cross-app interaction](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7249906515) · [Scam fixture result](https://github.com/RuoyaoYan/Hackatum2026/issues/23#issuecomment-7249907465)
+
 ## Extend this log at integration
 
 For each PR record the date and revision, model/version when available, tools, prompts or reusable instructions, changes accepted after human or automated review, tests and evidence, unsuccessful approaches and remaining limitations. Provide the actual inference flow, data retention, validation numbers and device coverage for the submitted build. Redact credentials, personal data and restricted sponsor material.

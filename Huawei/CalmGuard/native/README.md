@@ -69,7 +69,7 @@ Check for install success in the command output, installed `0.2.0`, the expected
 
 ## Try the five features
 
-For automatic scam checks, the service entry is **CalmGuard browser protection** in system **Settings → Accessibility** on images that expose installed services. Enable it there and leave Settings. The service can initialize the model independently of the app. The stock image determines where it lists installed services. See the target evidence for the observed screens. [Companion and synthetic pages](../workstreams/platform/browser-fixture/README.md)
+For automatic scam checks, enable **CalmGuard browser protection** under system **Settings → Accessibility → Installed services** on images that expose that list. The service can initialize the model independently of the app. The tested Oniro OEM image registered the service but omitted its switch from Accessibility and from the three-choice shortcut picker. The Pura Settings menu still needs a device test. [Observed Settings screens](../../docs/target-evidence.md) · [Companion and synthetic pages](../workstreams/platform/browser-fixture/README.md)
 
 The development app opens five protections. Select a protection and enable it to try its live entry or labeled simulated examples. The five app-local switches persist across launches. **Manual scam check** controls shared and pasted text. **Reset learning** clears learned Wi-Fi counts and owner feedback and retains the saved place and switches.
 

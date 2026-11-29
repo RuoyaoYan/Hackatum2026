@@ -4,7 +4,34 @@ Snapshot from **29 November 2026**. The current check queried the exact connecte
 
 **Native** means a real OS API or interaction was observed on the named target. **Advisory** means a live, passive warning or user-driven native path with no automatic action. **Fixture** means the source event or target interaction is synthetic, even when it travels through a real API. **Blocked** means a runtime gate lacks the required evidence. The qualifiers apply to each observation, not the whole protection.
 
-## Current environment
+## Integrated five-protection build
+
+At [3dacbff](https://github.com/RuoyaoYan/Hackatum2026/commit/3dacbff8a7e8b7950cddf6a8324d30ac924ec49b) the API 26 Oniro guest installed and launched `org.hackatum.calmguard.wifi` 0.2.0. The Full SDK was 6.0.0.47 and the Huawei command-line tools were 6.1.1.280. All 55 Node 24 checks passed. The separate native model run matched 14/14 expected results for Lukas’s ArkTS model at 5a03dbc.
+
+| Interaction | Observed on Oniro |
+| --- | --- |
+| Floating warning | **Native UI, fixture input.** The shared card appeared over another app. Both buttons had readable accessibility labels. **Keep mobile data** dismissed the card and a control in the app beneath remained operable. |
+| Scam check | **Manual, native.** Two explicit plain-text shares reached the owner’s check page. The ordinary message stayed quiet. The suspicious message raised the card and **Verify separately** dismissed it. |
+| Navigation and calls | **Fixture input.** The positive scenarios displayed the shared card over Settings. Their quiet controls produced no warning. A tap on **Go to Home**, **Open call controls** or **Call back** closed its card. On this revision Settings still had focus after the tap. |
+| USB Pura 70 | **Blocked for 0.2.0.** The target-specific code-signed HAP passed offline verification. The earlier starter install and foreground launch apply to 0.1.0. |
+
+See the [reproduction guide](../CalmGuard/native/README.md) and [integration review](https://github.com/RuoyaoYan/Hackatum2026/pull/24) for the build and follow-up results. The following tables also contain historical, separately signed probes.
+
+The same two-app interaction was recorded on the signed 8eb4d8d build. **Already reconnecting** stayed quiet. **Usual Wi-Fi visit** placed the card above Settings. After switching to an independent timing fixture, both buttons remained visible. **Keep mobile data** dismissed the card, and taps in the fixture changed **Cancel at 100 ms** to **Hold at 3000 ms**. The complete recording lasts 142.125 seconds. A 29-second edit omits pauses. Both recordings stay in the authorized lab workspace. [Revision and recording digests](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7249906515)
+
+On the same build we also tapped **Open Wi-Fi settings** and **Go to Home** in separate fixture warnings over stock Settings. Each choice closed its card. The foreground window and visible controls still belonged to the previously open Settings Accessibility shortcut picker. The WLAN control and launcher were not reached in these trials.
+
+### System Accessibility entry
+
+At [8eb4d8d](https://github.com/RuoyaoYan/Hackatum2026/commit/8eb4d8d6a08587f2c3268ef384dc97127671f6e8), system Accessibility consent controls automatic scam checks. The separate in-app switch controls pasted or shared text. The service requests zero accessibility content and gesture capabilities. All 60 Node 24 tests and the Windows and macOS PR checks passed.
+
+The API 26 Oniro guest installed the signed 8eb4d8d build. Bundle Manager reported `CalmGuardBrowserService` as an installed accessibility extension and granted all five requested permissions. The stock **Settings → Accessibility** page showed the visual, hearing and interaction controls. Its **Accessibility shortcut → Select feature** offered **High contrast text**, **Mono audio** and **Color inversion**. Neither screen offered a CalmGuard switch. The Pura service still needs a device test. [Build hashes and permission record](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7249690832)
+
+In a separate emulator test, a private operator requested the same service with an empty capability list. The OS reported `THREAD_BLOCK_6S` in the native Accessibility configuration path and stopped the operator. The product never received a connection, and Accessibility was still disabled afterward. [Team board result](https://github.com/RuoyaoYan/Hackatum2026/issues/1#issuecomment-7249842050)
+
+For the two #23 payment pages, a desktop Chromium render supplied actual visible text to the integrated ArkTS extractor and model under Node 24. The 491-character reminder produced zero risk categories and stayed quiet. The 487-character urgent notice produced urgency, a credential request and an unusual payment request, and the model warned with `multipleScamCues`. Each settled page produced one read and zero OCR captures. Repeating the same revision produced zero additional reads. This host run covers the page content and model. Earlier Oniro ArkWeb runs stopped in browser startup before rendering either page.
+
+## Starter environment
 
 | Check | Oniro OEM emulator | Huawei Pura 70 |
 | --- | --- | --- |
