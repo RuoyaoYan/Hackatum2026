@@ -29,6 +29,10 @@ class WarningSession {
   shown: boolean = false;
   operable: boolean = false;
   selecting: boolean = false;
+  storage?: LocalStorage;
+  cardBounds?: window.Rect;
+  cardInset: number = 0;
+  activatingInput: boolean = false;
   readyTimer: number = -1;
 
   constructor(id: number, fixture: boolean, context: common.Context, ui?: common.UIAbilityContext) {
@@ -253,11 +257,10 @@ class WarningHost {
       }
     });
     const screen = display.getDefaultDisplaySync();
-    const width = Math.min(Math.floor(screen.width * 0.92), Math.round(390 * screen.densityPixels));
-    const height = Math.min(Math.floor(screen.height * 0.72), Math.round(376 * screen.densityPixels));
-    await floating.resize(width, height);
-    await floating.moveWindowTo(Math.floor((screen.width - width) / 2), Math.floor(screen.height * 0.08));
-    await floating.setWindowTouchable(true);
+    // The V6 backdrop is visual. Enable native input only after the white card has a measured region.
+    await floating.setWindowTouchable(false);
+    await floating.resize(screen.width, screen.height);
+    await floating.moveWindowTo(0, 0);
     await floating.setWindowFocusable(true);
     const storage = new LocalStorage();
     storage.setOrCreate('warningId', session.id);
@@ -265,7 +268,9 @@ class WarningHost {
     storage.setOrCreate('virtualCall', !!session.onClosed && session.decision.feature === 'outgoingCall');
     storage.setOrCreate('warningDecision', session.decision);
     storage.setOrCreate('hostAcceptsInput', false);
+    session.storage = storage;
     await floating.loadContent('pages/WarningOverlay', storage);
+    floating.setWindowBackgroundColor('#00000000');
     if (this.active !== session) {
       return;
     }
@@ -281,7 +286,7 @@ class WarningHost {
     if (this.active !== session) {
       return;
     }
-    session.shown = this.granted(session) && floating.isWindowShowing() && floating.getWindowProperties().touchable;
+    session.shown = this.granted(session) && floating.isWindowShowing();
     if (!session.shown || !session.stillEnabled()) {
       this.cancel('Warning closed because its window was unavailable.');
       return;
@@ -291,7 +296,48 @@ class WarningHost {
         this.cancel('Warning closed because both controls could not be shown.');
       }
     }, 8000);
-    storage.set('hostAcceptsInput', true);
+    const shownRect = floating.getWindowProperties().windowRect;
+    floating.on('windowSizeChange', (size: window.Size) => {
+      if (this.active === session && (size.width !== shownRect.width || size.height !== shownRect.height)) {
+        this.cancel('Warning closed because the display changed.');
+      }
+    });
+    this.applyCardArea(session);
+  }
+
+  cardArea(id: number, bounds: window.Rect, inset: number): void {
+    const session = this.active;
+    if (!session || session.id !== id) return;
+    session.cardBounds = bounds;
+    session.cardInset = inset;
+    this.applyCardArea(session);
+  }
+
+  private applyCardArea(session: WarningSession): void {
+    const floating = session.floating;
+    const bounds = session.cardBounds;
+    if (!session.shown || !floating || !bounds) return;
+    try {
+      const frame = floating.getWindowProperties().windowRect;
+      const left = Math.max(0, Math.ceil(bounds.left));
+      const top = Math.ceil(Math.max(session.cardInset, bounds.top));
+      const width = Math.min(frame.width, Math.floor(bounds.left + bounds.width)) - left;
+      const height = Math.floor(Math.min(frame.height - session.cardInset, bounds.top + bounds.height)) - top;
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        if (session.activatingInput) this.cancel('Warning closed because its touch area was unavailable.');
+        return;
+      }
+      floating.setTouchableAreas([{ left: left, top: top, width: width, height: height }]);
+      if (session.activatingInput) return;
+      session.activatingInput = true;
+      floating.setWindowTouchable(true).then(() => {
+        if (this.active === session && floating.isWindowShowing() && floating.getWindowProperties().touchable) {
+          session.storage?.set('hostAcceptsInput', true);
+        }
+      }).catch((error: BusinessError) => this.failed(session, error));
+    } catch (error) {
+      this.failed(session, error as BusinessError);
+    }
   }
 
   private match(id: number, decision: WarningDecision): WarningSession | undefined {

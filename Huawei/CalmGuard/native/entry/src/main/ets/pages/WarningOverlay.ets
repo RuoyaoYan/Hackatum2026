@@ -40,24 +40,22 @@ struct WarningOverlay {
   }
 
   build() {
-    Scroll() {
-      Column() {
-        Text(this.fixture ? 'CalmGuard · simulated example' : this.virtualCall ? 'CalmGuard · virtual call' : 'CalmGuard')
-          .fontSize(16)
-          .fontColor('#345347')
-          .padding(4)
-        DecisionCard({
-          decision: this.cardDecision(), hostAcceptsInput: this.hostAcceptsInput,
-          guidance: this.guidance(),
-          onOperable: (record: WarningDecision) => warningHost.acknowledge(this.warningId, record),
-          onChoice: (record: WarningDecision, choice: string) => warningHost.choose(this.warningId, record, choice),
-          onLost: (record: WarningDecision) => warningHost.lost(this.warningId, record)
-        })
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(Color.White)
+    Stack() {
+      DecisionCard({
+        decision: this.cardDecision(), hostAcceptsInput: this.hostAcceptsInput,
+        guidance: this.guidance(),
+        brandLabel: this.fixture ? 'CalmGuard · simulated example' : this.virtualCall ? 'CalmGuard · virtual call' : 'CalmGuard',
+        onCardArea: (area: Area, insetVp: number) => {
+          const ui = this.getUIContext();
+          warningHost.cardArea(this.warningId, {
+            left: ui.vp2px(Number(area.globalPosition.x)), top: ui.vp2px(Number(area.globalPosition.y)),
+            width: ui.vp2px(Number(area.width)), height: ui.vp2px(Number(area.height))
+          }, ui.vp2px(insetVp));
+        },
+        onOperable: (record: WarningDecision) => warningHost.acknowledge(this.warningId, record),
+        onChoice: (record: WarningDecision, choice: string) => warningHost.choose(this.warningId, record, choice),
+        onLost: (record: WarningDecision) => warningHost.lost(this.warningId, record)
+      })
+    }.width('100%').height('100%').backgroundColor(Color.Transparent)
   }
 }

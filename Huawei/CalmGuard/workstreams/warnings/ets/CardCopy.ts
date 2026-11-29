@@ -8,6 +8,7 @@ export interface WarningDecision {
   choices: readonly string[];
 }
 
+// Optional platform-provided advisory copy. It never changes the choice IDs.
 export interface WarningGuidance {
   message: string;
   firstLabel: string;
@@ -23,7 +24,7 @@ const labels: Map<string, string> = new Map([
 const titles: Map<string, string> = new Map([
   ['outgoingCall', 'Did you mean to make this call?'], ['wifi', 'You usually use Wi-Fi here'],
   ['stuck', 'Would you like to go to Home?'], ['scam', 'Check this request before acting'],
-  ['familyCallback', 'Did you mean to decline this family call?']
+  ['familyCallback', 'This may have been an accidental decline.']
 ]);
 
 const messages: Map<string, string> = new Map([
@@ -37,3 +38,25 @@ const messages: Map<string, string> = new Map([
 export function cardTitle(feature: string): string { return titles.get(feature) ?? ''; }
 export function cardMessage(feature: string): string { return messages.get(feature) ?? ''; }
 export function choiceLabel(choice: string): string { return labels.get(choice) ?? ''; }
+
+// V6 emphasis. The suggested choice is easier to find; both choices stay equally available.
+const suggested: Map<string, string> = new Map([
+  ['outgoingCall', 'endCall|openCallControls'], ['wifi', 'turnOnWifi|useKnownWifi'], ['stuck', 'goHome'],
+  ['scam', 'verifySeparately'], ['familyCallback', 'callBack']
+]);
+
+const tones: Map<string, string> = new Map([
+  ['callBack', 'green'], ['keepCall', 'green'], ['endCall', 'red'], ['verifySeparately', 'red'],
+  ['turnOnWifi', 'blue'], ['useKnownWifi', 'blue'], ['goHome', 'blue'], ['openCallControls', 'blue']
+]);
+
+// Index of the suggested choice, or -1 when neither choice should be emphasized.
+export function suggestedIndex(feature: string, choices: readonly string[]): number {
+  const ids = (suggested.get(feature) ?? '').split('|');
+  for (let i = 0; i < choices.length; i++) {
+    if (ids.indexOf(choices[i]) >= 0) return i;
+  }
+  return -1;
+}
+// 'blue', 'red', 'green' or 'secondary' (light gray with dark text).
+export function choiceTone(choice: string): string { return tones.get(choice) ?? 'secondary'; }
