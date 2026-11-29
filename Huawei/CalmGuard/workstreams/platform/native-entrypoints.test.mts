@@ -280,13 +280,44 @@ test('plain-text sharing needs consent; model sees multiple distinct cues and th
   manual.offerSharedText(share);
   let wiped = false;
   const wipe = () => { wiped = true; };
-  manual.attachTextPage(wipe);
+  manual.attachTextPage(wipe, () => {});
   settings.setProtectionEnabled({}, 'scam', false);
   owner.ownerProtectionChanged('scam');
   manual.clearSharedText();
   assert.ok(wiped);
   assert.equal(manual.takeSharedText().text, '');
   manual.detachTextPage(wipe);
+});
+
+test('warm explicit text shares replace the draft once and never replay after a clear', () => {
+  settings.setProtectionEnabled({}, 'scam', true);
+  const share = (text: string) => ({ action: 'ohos.want.action.sendData', type: 'text/plain', parameters: { text } });
+  let visibleText = '';
+  let receipts = 0;
+  const wipe = () => { visibleText = ''; };
+  const receive = (offer: { text: string }) => { visibleText = offer.text; receipts++; };
+  manual.offerSharedText(share('First synthetic message'));
+  assert.equal(manual.deliverSharedText(), false);
+  manual.attachTextPage(wipe, receive);
+  assert.equal(manual.deliverSharedText(), true);
+  assert.equal(visibleText, 'First synthetic message');
+
+  manual.offerSharedText(share('Second synthetic message'));
+  assert.equal(manual.deliverSharedText(), true);
+  manual.attachTextPage(wipe, receive);
+  assert.equal(manual.deliverSharedText(), true);
+  assert.equal(visibleText, 'Second synthetic message');
+  assert.equal(receipts, 2);
+
+  manual.offerSharedText(share('Clear before the next show'));
+  manual.clearSharedText();
+  manual.deliverSharedText();
+  assert.equal(visibleText, '');
+  assert.equal(receipts, 2);
+  manual.detachTextPage(wipe);
+  manual.clearSharedText();
+  settings.setProtectionEnabled({}, 'scam', false);
+  owner.ownerProtectionChanged('scam');
 });
 
 test('reset, stale consent, fixtures and invalid saved aggregates never enroll or change a live prediction', () => {

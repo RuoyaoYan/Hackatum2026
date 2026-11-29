@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { enabled } from '../platform/ProtectionState';
 import { navigationSignals } from '../platform/NavigationSignals';
-import { attachTextPage, checkManualText, detachTextPage, takeSharedText, TEXT_LIMIT } from '../platform/ManualTextCheck';
+import { attachTextPage, checkManualText, deliverSharedText, detachTextPage, TextOffer, TEXT_LIMIT } from '../platform/ManualTextCheck';
 import { warningHost } from '../warning/WarningHost';
 
 @Entry
@@ -16,16 +16,17 @@ struct CheckText {
     this.message = '';
   };
 
+  private receiveShare = (offer: TextOffer): void => {
+    this.text = offer.text;
+    this.message = offer.text.length > 0 ? 'Shared text is ready. Review it and tap Check this text.' :
+      'This share had no supported plain text. Paste a passage below.';
+  };
+
   onPageShow(): void {
     navigationSignals.open('text');
-    attachTextPage(this.wipe);
     this.on = enabled('scam');
-    const offer = takeSharedText();
-    this.text = offer.text;
-    if (offer.shared) {
-      this.message = offer.text.length > 0 ? 'Shared text is ready. Review it and tap Check this text.' :
-        'This share had no supported plain text. Paste a passage below.';
-    }
+    attachTextPage(this.wipe, this.receiveShare);
+    deliverSharedText();
   }
 
   onPageHide(): void {

@@ -12,6 +12,7 @@ let pendingText = '';
 let offered = false;
 let serial = 0;
 let wipePage: (() => void) | undefined;
+let receiveOffer: ((offer: TextOffer) => void) | undefined;
 
 // Only one explicitly shared, bounded plain-text item may wait for the consent page.
 // Never put raw text in AppStorage, route parameters, diagnostics or persistent storage.
@@ -48,12 +49,25 @@ export function takeSharedText(): TextOffer {
   return offer;
 }
 
-export function attachTextPage(wipe: () => void): void {
+export function attachTextPage(wipe: () => void, receive: (offer: TextOffer) => void): void {
   wipePage = wipe;
+  receiveOffer = receive;
+}
+
+// An already visible check page can take a new share without being recreated.
+export function deliverSharedText(): boolean {
+  const receive = receiveOffer;
+  if (!receive) return false;
+  const offer = takeSharedText();
+  if (offer.shared) receive(offer);
+  return true;
 }
 
 export function detachTextPage(wipe: () => void): void {
-  if (wipePage === wipe) wipePage = undefined;
+  if (wipePage === wipe) {
+    wipePage = undefined;
+    receiveOffer = undefined;
+  }
 }
 
 export function clearSharedText(): void {
