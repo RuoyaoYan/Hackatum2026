@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { warningHost } from '../warning/WarningHost';
 import { enabled, setProtectionEnabled } from '../platform/ProtectionState';
 import { ownerProtectionChanged } from '../platform/OwnerModel';
+import { SavedWifiAnchor } from '../platform/SavedWifiAnchor';
 import { navigationSignals } from '../platform/NavigationSignals';
 
 @Entry
@@ -76,6 +77,7 @@ struct Index {
             .height(48)
             .enabled(!this.busy)
             .onClick(() => this.place('forget'))
+          SavedWifiAnchor()
           Button('Show demo over Settings')
             .width('100%')
             .height(48)
