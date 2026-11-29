@@ -82,7 +82,8 @@ export function reloadBrowserChoice(context: common.Context): boolean {
   return true;
 }
 
-export function loadProtections(context: common.Context): void {
+export function loadProtections(context: common.Context, fresh: boolean = false): void {
+  if (fresh) preferences.removePreferencesFromCacheSync(context, SWITCH_STORE);
   const db = preferences.getPreferencesSync(context, SWITCH_STORE);
   for (const feature of features) {
     switches.set(feature, db.getSync(feature, false) === true);

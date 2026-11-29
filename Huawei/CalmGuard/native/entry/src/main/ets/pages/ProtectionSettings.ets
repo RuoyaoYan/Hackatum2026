@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { enabled, features, setProtectionEnabled } from '../platform/ProtectionState';
+import { enabled, features, loadProtections, setProtectionEnabled } from '../platform/ProtectionState';
 import { ownerProtectionChanged, resetOwnerLearning } from '../platform/OwnerModel';
 import { navigationSignals } from '../platform/NavigationSignals';
 import { endCallCheck } from '../platform/CallChecks';
@@ -20,11 +20,11 @@ const SURFACE = '#F6F8FC';
 const names: string[] = ['Accidental outgoing calls', 'Familiar Wi-Fi', 'Navigation help',
   'Scam warnings', 'Family callback'];
 const details: string[] = [
-  'Try a pocket-call warning with the test number on the emulator. You decide whether to end the call.',
-  'Save a place in CalmGuard and check whether to return to Wi-Fi there.',
-  'Get help going Home if you repeatedly go back and revisit the same CalmGuard pages.',
-  'Check text you share with CalmGuard. Automatic warnings in the practice browser also require the service in system Accessibility settings.',
-  'If you accidentally decline a call, open Phone from CalmGuard and choose whom to call back. Automatic decline detection is unavailable.'
+  'Get a warning when the phone appears to be in your pocket during an outgoing call. You decide whether to end the call.',
+  'Remember a Wi-Fi network, then get a reminder when it is nearby and you are disconnected.',
+  'Get help going Home after going back through the same pages repeatedly in supported screens.',
+  'Check supported browser pages for scam warning signs while background protections are enabled.',
+  'Get a reminder after an unanswered incoming call from the family contact you choose.'
 ];
 
 @Entry
@@ -35,7 +35,17 @@ struct ProtectionSettings {
   @State private status: string = '';
 
   onPageShow(): void {
-    this.flags = features.map((feature: string): boolean => enabled(feature));
+    const before = features.map((feature: string): boolean => enabled(feature));
+    try {
+      loadProtections(this.context(), true);
+      this.flags = features.map((feature: string, index: number): boolean => {
+        const value = enabled(feature);
+        if (value !== before[index]) ownerProtectionChanged(feature);
+        return value;
+      });
+    } catch {
+      this.status = 'Could not read your protection settings. Reopen this page to try again.';
+    }
   }
 
   private context(): common.UIAbilityContext {
