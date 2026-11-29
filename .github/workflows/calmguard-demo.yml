@@ -1,0 +1,132 @@
+name: Verify CalmGuard on Oniro
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/calmguard-demo.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Prepare the published HAPs and a clean emulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONIRO_EMULATOR_URL: https://github.com/eclipse-oniro4openharmony/device_board_oniro/releases/download/v7.0.4/oniro_emulator.zip
+          CLI_URL: https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-5.1.0.840.zip
+        run: |
+          export ONIRO_EMULATOR_DIR="$RUNNER_TEMP/calmguard-emulator"
+          export ONIRO_CMD_TOOLS_PATH="$RUNNER_TEMP/calmguard-tools"
+          printf 'ONIRO_EMULATOR_DIR=%s\nONIRO_CMD_TOOLS_PATH=%s\n' "$ONIRO_EMULATOR_DIR" "$ONIRO_CMD_TOOLS_PATH" >> "$GITHUB_ENV"
+          packages="$RUNNER_TEMP/calmguard-packages"
+          mkdir "$packages"
+          gh release download v0.2.0 --repo "$GITHUB_REPOSITORY" --dir "$packages" \
+            --pattern '*.hap' --pattern SHA256SUMS.txt --pattern SOURCE_COMMIT.txt
+          (cd "$packages" && sha256sum -c SHA256SUMS.txt)
+          npm install --global --no-audit --no-fund @oniroproject/oniro-app@0.23.0
+          oniro-app emulator install &
+          emulator_install=$!
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends aria2 qemu-system-x86 qemu-utils
+          archive="$RUNNER_TEMP/calmguard-tools.zip"
+          aria2c --split=12 --max-connection-per-server=12 --min-split-size=32M \
+            --file-allocation=none --dir="$RUNNER_TEMP" --out="${archive##*/}" "$CLI_URL"
+          oniro-app cmdtools install --from-zip "$archive"
+          rm "$archive"
+          wait "$emulator_install"
+      - name: Install and exercise the manual ArkWeb check
+        run: |
+          packages="$RUNNER_TEMP/calmguard-packages"
+          captures="$RUNNER_TEMP/calmguard-captures"
+          mkdir "$captures"
+          accelerator=tcg
+          if [[ -e /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            accelerator=kvm
+          fi
+          device=127.0.0.1:55556
+          oniro-app emulator start --instance 1 --accel "$accelerator" --resolution 540x960 \
+            --memory 3072M --smp 4 --wait-ready 230 --boot-timeout 240
+          oniro-app hdc --device "$device" shell param get const.ohos.fullname
+          oniro-app hdc --device "$device" shell param get const.ohos.apiversion
+          oniro-app app install --device "$device" "$packages/CalmGuard-Oniro.hap"
+          oniro-app app install --device "$device" "$packages/CalmGuard-Practice-Browser-Oniro.hap"
+          oniro-app input --device "$device" --type swipe --fx .50 --fy .83 --fx2 .50 --fy2 .25 || true
+          app=org.hackatum.calmguard.wifi
+          browser=org.hackatum.calmguard.browserfixture
+          launch() {
+            oniro-app app launch --device "$device" --bundle "$1" --ability EntryAbility
+          }
+          layout() {
+            oniro-app dump layout --device "$device" --flat
+          }
+          press() {
+            for attempt in {1..6}; do
+              if oniro-app input --device "$device" --type click --target "$1"; then return; fi
+              sleep 1
+            done
+            layout
+            return 1
+          }
+          expect() {
+            for attempt in {1..6}; do
+              screen=$(layout) || screen=''
+              if [[ "$screen" == *"$1"* ]]; then return; fi
+              sleep 1
+            done
+            printf '%s\n' "$screen"
+            return 1
+          }
+          shot() {
+            oniro-app screenshot --device "$device" --output "$captures/$1.jpeg"
+          }
+          launch "$app"
+          expect 'Your protections'
+          press 'Scam warnings'
+          press 'Turn protection on'
+          launch "$browser"
+          press 'Open practice pages'
+          press 'Check this page in CalmGuard'
+          press 'Check this text'
+          expect 'No matching combination of warning signs'
+          shot quiet
+          launch "$browser"
+          if [[ "$(layout)" != *'Urgent notice'* ]]; then press 'Open practice pages'; fi
+          press 'Urgent notice'
+          press 'Check this page in CalmGuard'
+          press 'Check this text'
+          expect 'Verify separately'
+          shot warning
+          press 'Verify separately'
+          shot dismissed
+          if [[ "$(layout)" == *'Verify separately'* ]]; then exit 1; fi
+      - name: Make a short recording from the native captures
+        run: |
+          cd "$RUNNER_TEMP/calmguard-captures"
+          cat > timeline.txt <<'EOF'
+          file 'quiet.jpeg'
+          duration 4
+          file 'warning.jpeg'
+          duration 5
+          file 'dismissed.jpeg'
+          duration 4
+          file 'dismissed.jpeg'
+          EOF
+          ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i timeline.txt \
+            -vf 'fps=24,scale=trunc(iw/2)*2:trunc(ih/2)*2' -c:v libx264 -pix_fmt yuv420p \
+            -movflags +faststart CalmGuard-Oniro-Demo.mp4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: calmguard-oniro-demo
+          path: |
+            ${{ runner.temp }}/calmguard-captures/*.jpeg
+            ${{ runner.temp }}/calmguard-captures/*.mp4

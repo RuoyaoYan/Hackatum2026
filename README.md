@@ -14,7 +14,7 @@ We designed and calibrated it for older adults, where mistakes cost the most. Th
 | --- | --- |
 | Public source | [Final source on `main`](https://github.com/RuoyaoYan/Hackatum2026/tree/main) |
 | Recorded demonstration | The team recorded the 6.49-second [Pura 70 cross-app run](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394). The recording is held on the lab laptop; the linked report contains its checksum and what it shows. |
-| Signed `.hap` packages | The lab installed [Oniro API 26 build `096737e`](https://github.com/RuoyaoYan/Hackatum2026/issues/1#issuecomment-7252971524) and [Pura 70 build `4fccb24` with the separate practice browser](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394). The reports provide package checksums. See [build and install](#setup-test-build-and-launch) to reproduce the Oniro build. |
+| Signed `.hap` packages | [CalmGuard 0.2.0 for Oniro](https://github.com/RuoyaoYan/Hackatum2026/releases/tag/v0.2.0) includes the separate practice browser, SHA-256 checksums and the exact source commit. [Signed build log](https://github.com/RuoyaoYan/Hackatum2026/actions/runs/46243720060) · [Pura 70 lab build](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394) |
 | Architecture and implementation | [On-device observation, prediction and recovery](#architecture-and-on-device-intelligence) |
 | AI workflow and product AI documentation | [AI_WORKFLOW.md](AI_WORKFLOW.md) |
 | Five-protection specification | [Huawei/README.md](Huawei/README.md) |
@@ -89,6 +89,8 @@ flowchart LR
 | Emulator target | Oniro OEM Emulator (`OpenHarmony 7.0.0.39`, `API 26`, x86_64) |
 | Physical device target | Huawei Pura 70 (`ADY-AL00`, `OpenHarmony 6.1.0.105`, `API 23`, USB HDC) |
 | Oniro Settings patch SDK | OpenHarmony Full SDK `26.0.0.39` (`API 26`, Linux build; only needed for the optional Senior Mode patch) |
+
+The published Oniro HAPs were built and signature-verified on Linux with Oniro App Builder `0.23.0`, Full SDK `6.0.0.49` (API 20) and Huawei Linux tools `5.1.0.840`. Run **Build CalmGuard HAPs for Oniro** from GitHub Actions to reproduce them. Development signing can yield different checksums. [Build workflow](.github/workflows/calmguard-hap.yml) · [Release](https://github.com/RuoyaoYan/Hackatum2026/releases/tag/v0.2.0)
 
 ### 1. Run the tests and replay (no SDK needed, about 10 s)
 
