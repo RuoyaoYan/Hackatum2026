@@ -90,7 +90,121 @@ Keep the fusion math simple, deterministic, and inspectable so every decision pr
 
 ---
 
-## 5. Step-by-Step Implementation Plan in This Repository
+## 5. Fail-Closed Rule: Algorithm-Only Fallback (Zero Dependency on Stage 2)
+
+> **Hard fallback requirement:** If the Stage 2 decision model (`hs-decide-1-flash`, `Ivonnet-0.8B`, local `/v1/systemone`, or native `libcalmguard_decide.so`) is **not installed, fails to load, returns an error, exceeds the latency budget (>300 ms), or is skipped due to low memory**, CalmGuard **must NOT block, crash, or call the cloud**. It automatically runs **Stage 1 only** (the lightweight on-device behavioral algorithm + fixed safety gates) and returns a valid `DecisionV1`.
+
+| Condition | What Runs | Result |
+| --- | --- | --- |
+| Stage 2 healthy & case is ambiguous | Stage 1 + Stage 2 fused | Calibrated `DecisionV1` (`p_fused`) |
+| Stage 1 already decisive or fixed emergency gate | **Stage 1 only** (Stage 2 stays asleep) | Instant `<1 ms` `DecisionV1` |
+| Stage 2 missing, erroring, slow (>300 ms), or low RAM | **Stage 1 only** (fail-closed fallback) | Full protection via EWMA / integer scorer; zero user disruption |
+
+---
+
+## 6. Drop-In Algorithm Module (Copy-Paste Ready for Integration Agents)
+
+The snippet below is **strictly typed, zero-dependency, and ArkTS-compatible** (no `any`, no `structuredClone`, no Node built-ins) so another agent can drop it directly into `Huawei/CalmGuard/workstreams/profile/model.mts`, `ets/CalmGuardModel.ets`, or the integrated HarmonyOS `entry/src/main/ets/` module wherever behavioral habit tracking + optional Stage 2 fusion is needed.
+
+```ts
+// Drop-in Stage 1 behavioral tracker (Online EWMA) + optional Stage 2 fusion.
+// ArkTS-compatible, deterministic, zero external dependencies.
+
+export interface HabitRow {
+  feature: string;          // 'wifi' | 'outgoingCall' | 'stuck' | 'scam' | 'familyCallback'
+  bucketId: string | null;  // opaque saved-place token or null
+  localTimeBand: string;    // 'morning' | 'afternoon' | 'evening' | 'night' | 'any'
+  pHabit: number;           // EWMA probability in [0, 1]; cold-start prior = 0.15
+  obsCount: number;         // number of explicit updates (caps habit weight ramp-up)
+}
+
+export interface Stage2Opinion {
+  available: boolean;
+  pIntervene: number;       // calibrated probability in [0, 1] from /v1/systemone or NDK
+  anticipatedIntent: string;
+  dangerScore: number;      // 1..5 (0 if unused)
+}
+
+export interface FusedScore {
+  usedStage2: boolean;
+  pHabit: number;
+  pFused: number;
+  score: number;            // mapped to CalmGuard DecisionV1 integer scale (0..8; warn >= 4)
+  shouldWarn: boolean;
+}
+
+export const COLD_START_PRIOR = 0.15;
+export const EWMA_ALPHA_UP = 0.30;
+export const EWMA_ALPHA_DOWN = 0.45;
+export const WARN_THRESHOLD = 4;
+
+export function createHabitRow(feature: string, bucketId: string | null, localTimeBand: string): HabitRow {
+  return { feature, bucketId, localTimeBand, pHabit: COLD_START_PRIOR, obsCount: 0 };
+}
+
+/** Call ONLY on a clearly intended owner action (e.g., turning Wi-Fi on at saved place). */
+export function recordIntendedAction(row: HabitRow): void {
+  row.pHabit = row.pHabit + EWMA_ALPHA_UP * (1 - row.pHabit);
+  row.obsCount += 1;
+}
+
+/** Call ONLY on an explicit owner right/wrong correction (never on timeout or passive dismiss). */
+export function recordExplicitFeedback(row: HabitRow, predictedCorrectly: boolean): void {
+  if (predictedCorrectly) {
+    row.pHabit = row.pHabit + EWMA_ALPHA_UP * (1 - row.pHabit);
+  } else {
+    row.pHabit = row.pHabit - EWMA_ALPHA_DOWN * row.pHabit;
+  }
+  row.obsCount += 1;
+}
+
+/** Reset learning while preserving owner toggles, contacts, and saved place. */
+export function resetHabitRow(row: HabitRow): void {
+  row.pHabit = COLD_START_PRIOR;
+  row.obsCount = 0;
+}
+
+/**
+ * Fuse Stage 1 habit probability with an optional Stage 2 decision model opinion.
+ * - If `stage2` is null or `!stage2.available`, uses Stage 1 algorithm ONLY.
+ * - `evidenceOk` MUST enforce the protection's hard evidence rule (e.g., >=2 scam cues,
+ *   pocketEvidence for outgoingCall, localReject+mistouch for familyCallback).
+ * - Fixed safety gates (emergency service/unknown calls, disabled, nativeHandled, cooldown)
+ *   MUST be checked BEFORE calling this function.
+ */
+export function fuseDecision(
+  row: HabitRow,
+  evidenceOk: boolean,
+  stage2: Stage2Opinion | null
+): FusedScore {
+  if (!evidenceOk) {
+    return { usedStage2: false, pHabit: row.pHabit, pFused: 0, score: 0, shouldWarn: false };
+  }
+  // Algorithm-only fallback whenever Stage 2 is unavailable, disabled, or failed.
+  if (stage2 === null || !stage2.available) {
+    const score = Math.round(8 * row.pHabit);
+    return { usedStage2: false, pHabit: row.pHabit, pFused: row.pHabit, score, shouldWarn: score >= WARN_THRESHOLD };
+  }
+  const wHabit = Math.min(0.6, 0.15 * row.obsCount);
+  const pFused = wHabit * row.pHabit + (1 - wHabit) * stage2.pIntervene;
+  const score = Math.round(8 * pFused);
+  return { usedStage2: true, pHabit: row.pHabit, pFused, score, shouldWarn: score >= WARN_THRESHOLD };
+}
+```
+
+### Checklist for an Agent Wiring This Into the Project
+1. **Where to plug it in:**
+   - **TypeScript / Node lane:** `Huawei/CalmGuard/workstreams/profile/model.mts` (alongside `RoutineRow`, `learnIntended`, `applyFeedback`, `reset`).
+   - **HarmonyOS / ArkTS lane:** `Huawei/CalmGuard/workstreams/profile/ets/CalmGuardModel.ets` (keep `model-parity.test.mts` passing!).
+   - **Interactive demo reference:** `Huawei/CalmGuard/workstreams/profile/demo-app/server.mts` (already shows Stage 1 EWMA + automatic fail-closed fallback when `/v1/systemone` is not running).
+2. **Safety invariants to preserve:**
+   - Never run Stage 2 or override fixed rules for `emergency === 'service'`, `emergency === 'unknown'`, `personalEmergencyContact`, `disabled`, or `nativeHandled`.
+   - Never call `recordExplicitFeedback` on `dismissed`, `expired`, or `choice` events—only on `feedback.event === 'correction'`.
+   - Wrap any Stage 2 call in `try { ... } catch { return null; }` with a `<= 300 ms` timeout so `fuseDecision(row, evidenceOk, null)` seamlessly falls back to the Stage 1 algorithm alone.
+
+---
+
+## 7. Step-by-Step Implementation Plan in This Repository
 
 ### Phase 1 — Add the Shared `/v1/systemone` Stage 2 Adapter (Node 24 / Host)
 1. **Add `systemOneExtractor` in [`cues/extractors.mts`](cues/extractors.mts):**
@@ -113,7 +227,7 @@ Keep the fusion math simple, deterministic, and inspectable so every decision pr
 
 ---
 
-## 6. Research References Behind This Design
+## 8. Research References Behind This Design
 - **Liao, Greenewald, Klasnja & Murphy (2020):** *Personalized HeartSteps: A Reinforcement Learning Algorithm for Optimizing Physical Activity* (`arXiv:1909.03539`, ACM IMWUT) — contextual bandits + fatigue/burden control for mobile interventions.
 - **Tomkins, Liao, Klasnja & Murphy (2021):** *IntelligentPooling: Practical Thompson Sampling for mHealth* (Machine Learning) — Bayesian personalization from tiny per-user histories.
 - **Huawei Noah’s Ark Lab (ICLR 2025):** *LiMAC* (`arXiv:2410.17883`) — fast small on-device predictor first, larger model only when needed.
