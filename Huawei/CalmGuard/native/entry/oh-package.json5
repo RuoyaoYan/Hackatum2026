@@ -1,5 +1,7 @@
 {
   "name": "entry",
   "version": "0.2.0",
-  "dependencies": {}
+  "dependencies": {
+    "libivonnet.so": "file:./src/main/cpp/types/libivonnet"
+  }
 }

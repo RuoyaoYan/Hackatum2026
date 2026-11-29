@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { enabled } from '../platform/ProtectionState';
+import { enabled, generation } from '../platform/ProtectionState';
 import { navigationSignals } from '../platform/NavigationSignals';
 import { attachTextPage, checkManualText, deliverSharedText, detachTextPage, TextOffer, TEXT_LIMIT } from '../platform/ManualTextCheck';
 import { warningHost } from '../warning/WarningHost';
@@ -10,13 +10,20 @@ struct CheckText {
   @State private text: string = '';
   @State private on: boolean = false;
   @State private message: string = '';
+  @State private busy: boolean = false;
+  @StorageLink('ivonnetStatus') private ivonnetStatus: string = '';
+  private checkSerial: number = 0;
   private wipe = (): void => {
+    this.checkSerial++;
+    this.busy = false;
     this.on = enabled('scam');
     this.text = '';
     this.message = '';
   };
 
   private receiveShare = (offer: TextOffer): void => {
+    this.checkSerial++;
+    this.busy = false;
     this.text = offer.text;
     this.message = offer.text.length > 0 ? 'Shared text is ready. Review it and tap Check this text.' :
       'This share had no supported plain text. Paste a passage below.';
@@ -44,15 +51,25 @@ struct CheckText {
     return false;
   }
 
-  private check(): void {
+  private async check(): Promise<void> {
+    if (this.busy) return;
     this.on = enabled('scam');
     if (!this.on) {
       this.wipe();
       return;
     }
+    const serial = ++this.checkSerial;
+    const consent = generation('scam');
+    const current = (): boolean => serial === this.checkSerial && enabled('scam') && generation('scam') === consent;
+    this.busy = true;
+    this.message = 'Checking this message…';
+    AppStorage.setOrCreate('ivonnetStatus', '');
     try {
-      const decision = checkManualText(this.text);
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const pending = checkManualText(context, this.text, current);
       this.text = '';
+      const decision = await pending;
+      if (!current()) return;
       if (!decision) {
         this.message = 'Include at least 12 letters in a passage of up to 4,096 characters.';
         return;
@@ -62,14 +79,14 @@ struct CheckText {
         return;
       }
       this.message = 'Several warning signs matched. Verify the request through a contact method you already know.';
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      warningHost.presentDecision(context, decision, false, () => enabled('scam'), async (choice: string): Promise<string> => {
+      warningHost.presentDecision(context, decision, false, current, async (choice: string): Promise<string> => {
         return choice === 'verifySeparately' ? 'Use a known number or the organisation’s official app to check the request.' :
           'Text warning dismissed.';
       });
     } catch {
-      this.text = '';
-      this.message = 'The check could not finish. The text was cleared.';
+      if (current()) this.message = 'The check could not finish. The text was cleared.';
+    } finally {
+      if (serial === this.checkSerial) this.busy = false;
     }
   }
 
@@ -88,7 +105,7 @@ struct CheckText {
             .onChange((value: string) => { this.text = enabled('scam') ? value : ''; })
           Button('Check this text')
             .width('100%').height(48).backgroundColor('#17674D')
-            .enabled(this.text.trim().length >= 12)
+            .enabled(!this.busy && this.text.trim().length >= 12)
             .onClick(() => this.check())
         } else {
           Text('Scam checks are off. Turn them on in protection settings, then paste or share the passage again.')
@@ -99,6 +116,9 @@ struct CheckText {
         }
         if (this.message.length > 0) {
           Text(this.message).width('100%').fontSize(17).fontColor('#314D43')
+        }
+        if (this.ivonnetStatus.length > 0) {
+          Text(this.ivonnetStatus).width('100%').fontSize(16).fontColor('#314D43')
         }
       }.width('100%').padding(24).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').backgroundColor('#F5F8F6')

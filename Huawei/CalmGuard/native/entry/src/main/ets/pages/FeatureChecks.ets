@@ -29,6 +29,8 @@ struct FeatureChecks {
   @State faceUpRoutine: boolean = false;
   @StorageLink('warningStatus') result: string = '';
   @StorageLink('canRateWarning') mayRate: boolean = false;
+  @StorageLink('ivonnetStatus') ivonnetStatus: string = '';
+  private revision: number = 0;
 
   private ctx(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -39,10 +41,14 @@ struct FeatureChecks {
     this.visit();
   }
 
+  onPageHide(): void { this.revision++; }
+
   private visit(): void {
+    const revision = ++this.revision;
     navigationSignals.open(this.selected < 0 ? 'home' : 'feature-' + this.selected);
     if (navigationSignals.takeLoop()) {
-      navigationLoop(this.ctx()).catch(() => { this.result = 'Navigation help is unavailable.'; });
+      navigationLoop(this.ctx(), () => this.revision === revision)
+        .catch(() => { this.result = 'Navigation help is unavailable.'; });
     }
   }
 
@@ -80,7 +86,10 @@ struct FeatureChecks {
   }
 
   private replay(quiet: boolean): void {
-    example(this.ctx(), features[this.selected], quiet).catch(() => { this.result = 'This example could not be checked.'; });
+    const revision = ++this.revision;
+    AppStorage.setOrCreate('ivonnetStatus', '');
+    example(this.ctx(), features[this.selected], quiet, () => this.revision === revision)
+      .catch(() => { this.result = 'This example could not be checked.'; });
   }
 
   private listen(): void {
@@ -173,6 +182,9 @@ struct FeatureChecks {
         }
         if (this.result.length > 0) {
           Text(this.result).fontSize(17).fontColor('#173A30').width('100%')
+        }
+        if (this.ivonnetStatus.length > 0) {
+          Text(this.ivonnetStatus).fontSize(16).fontColor('#173A30').width('100%')
         }
         if (this.mayRate) {
           Text('Was the last prediction right?').fontSize(18).fontColor('#173A30')

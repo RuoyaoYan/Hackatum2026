@@ -3,6 +3,7 @@ import preferences from '@ohos.data.preferences';
 import { CalmGuardModel, COOLDOWN_MS, DecideOptions, DecisionV1, evaluate, FeedbackV1, ObservationV1, OwnerProfile,
   RoutineRow } from '../integrated/CalmGuardModel';
 import { autoBrowserEnabled, autoBrowserGeneration, enabled, features, generation, loadProtections } from './ProtectionState';
+import { anticipateAction } from './IvonnetGate';
 
 const OPTIONS = new DecideOptions();
 const STORE_KEY = 'aggregates_v1';
@@ -18,6 +19,7 @@ let lastOperableAutoScam = -COOLDOWN_MS;
 let shown: ObservationV1 | undefined;
 let shownDecision: DecisionV1 | undefined;
 let ownerInitialized = false;
+let learningRevision = 0;
 
 function decode(raw: preferences.ValueType): OwnerProfile {
   const clean = new OwnerProfile();
@@ -62,6 +64,7 @@ function clearShown(): void {
 }
 
 export function loadOwnerModel(context: common.Context): void {
+  learningRevision++;
   try {
     db = preferences.getPreferencesSync(context, OWNER_STORE);
     model = new CalmGuardModel(decode(db.getSync(STORE_KEY, '')));
@@ -114,6 +117,7 @@ export function ownerProtectionChanged(feature: string, systemChange: boolean = 
 }
 
 export function resetOwnerLearning(): void {
+  learningRevision++;
   const previous = JSON.stringify(model.profile);
   model.reset();
   candidates = new WeakMap<DecisionV1, ObservationV1>();
@@ -127,6 +131,7 @@ export function resetOwnerLearning(): void {
 }
 
 export function forgetWifiRoutine(): void {
+  learningRevision++;
   const previous = JSON.stringify(model.profile);
   model.profile.routines = model.profile.routines.filter((r: RoutineRow) => r.feature !== 'wifi');
   model.setEnabled('wifi', false);
@@ -156,16 +161,37 @@ export function refreshWifiRoutine(o: ObservationV1, verifiedUses: number): void
   row.verifiedUses = Math.min(8, Math.max(0, verifiedUses));
 }
 
-export function ownerDecision(o: ObservationV1, revalidate: boolean = false, automaticScam: boolean = false): DecisionV1 {
+function hasConsent(o: ObservationV1, automaticScam: boolean): boolean {
   const allowed = o.feature === 'scam' && automaticScam ? autoBrowserEnabled() : enabled(o.feature);
-  if (!allowed || o.generation !== (automaticScam ? autoBrowserGeneration() : generation(o.feature))) {
-    const quiet = new DecisionV1();
-    quiet.feature = o.feature;
-    quiet.generation = o.generation;
-    quiet.incidentId = o.incidentId;
-    quiet.reasons = ['disabled'];
-    return quiet;
-  }
+  return allowed && o.generation === (automaticScam ? autoBrowserGeneration() : generation(o.feature));
+}
+
+function quietDecision(o: ObservationV1, reason: string): DecisionV1 {
+  const quiet = new DecisionV1();
+  quiet.feature = o.feature;
+  quiet.generation = o.generation;
+  quiet.incidentId = o.incidentId;
+  quiet.reasons = [reason];
+  return quiet;
+}
+
+export async function predictedOwnerDecision(context: common.Context, o: ObservationV1, current: () => boolean,
+    budgetMs: number = 4500, automaticScam: boolean = false): Promise<DecisionV1> {
+  const revision = learningRevision;
+  const eligible = (): boolean => revision === learningRevision && hasConsent(o, automaticScam) && current();
+  if (!eligible()) return quietDecision(o, 'expired');
+  const decision = ownerDecision(o, false, automaticScam);
+  if (decision.kind !== 'quiet') return decision;
+  const assessment = evaluate(o, model.profile, OPTIONS);
+  if (assessment.decision.kind !== 'quiet') return decision;
+  const action = await anticipateAction(context, o, assessment.trace, budgetMs, eligible);
+  if (!eligible()) return quietDecision(o, 'expired');
+  if (action) decision.predictedIntent = action;
+  return decision;
+}
+
+export function ownerDecision(o: ObservationV1, revalidate: boolean = false, automaticScam: boolean = false): DecisionV1 {
+  if (!hasConsent(o, automaticScam)) return quietDecision(o, 'disabled');
   // A fresh action check and an independently requested text check must inspect current facts.
   // Only a presented manual text warning is enrolled for feedback; it never starts an automatic check.
   const independent = o.feature === 'scam' || revalidate || o.origin !== 'native';
@@ -180,7 +206,7 @@ export function ownerDecision(o: ObservationV1, revalidate: boolean = false, aut
       decision.mode = 'none';
       return decision;
     }
-    automaticScamDecisions.add(decision);
+    if (!revalidate) automaticScamDecisions.add(decision);
   }
   if (!revalidate && o.origin === 'native' && decision.kind === 'warning') candidates.set(decision, o);
   return decision;

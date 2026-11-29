@@ -1,10 +1,11 @@
-import type { Want } from '@kit.AbilityKit';
+import { common, Want } from '@kit.AbilityKit';
 import deviceInfo from '@ohos.deviceInfo';
 import systemDateTime from '@ohos.systemDateTime';
 import { DecisionV1, ObservationV1 } from '../integrated/CalmGuardModel';
 import { ownerDecision } from './OwnerModel';
-import { analyzeText, readableLetters, MIN_LETTERS } from '../integrated/ScamCheck';
+import { readableLetters, MIN_LETTERS } from '../integrated/ScamCheck';
 import { enabled, generation } from './ProtectionState';
+import { scamTextCues } from './IvonnetGate';
 
 export const TEXT_LIMIT = 4096;
 const SEND_TEXT = 'ohos.want.action.sendData';
@@ -77,17 +78,23 @@ export function clearSharedText(): void {
 }
 
 // The shared #23 extractor passes three cue categories to the model. No matched text is retained.
-export function checkManualText(text: string): DecisionV1 | null {
-  if (!enabled('scam') || text.length > TEXT_LIMIT || readableLetters(text) < MIN_LETTERS) return null;
-  const cues = analyzeText(text);
+export async function checkManualText(context: common.Context, text: string,
+    pageCurrent: () => boolean): Promise<DecisionV1 | null> {
+  const consent = generation('scam');
+  const current = (): boolean => pageCurrent() && enabled('scam') && generation('scam') === consent;
+  if (!current() || text.length > TEXT_LIMIT || readableLetters(text) < MIN_LETTERS) return null;
   const observation = new ObservationV1();
   observation.feature = 'scam';
   observation.incidentId = 'text-' + (++serial);
-  observation.generation = generation('scam');
+  observation.generation = consent;
   observation.atMs = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP);
   observation.target = deviceInfo.productModel === 'ADY-AL00' ? 'pura70' : 'oniro';
   observation.origin = 'native';
   observation.facts['method'] = 'text';
+  const pending = scamTextCues(context, text, current);
+  text = '';
+  const cues = await pending;
+  if (!current()) return null;
   observation.facts['urgency'] = cues.urgency;
   observation.facts['credentialRequest'] = cues.credentialRequest;
   observation.facts['unusualPayment'] = cues.unusualPayment;

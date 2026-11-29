@@ -6,7 +6,8 @@ import { CalmGuardModel, DecideOptions, DecisionV1, ObservationV1, OwnerProfile 
 import { enabled, generation } from './ProtectionState';
 import { warningHost } from '../warning/WarningHost';
 import { userChoice } from './NativeChoices';
-import { ownerDecision } from './OwnerModel';
+import { predictedOwnerDecision } from './OwnerModel';
+import { anticipateAction } from './IvonnetGate';
 
 interface Scenario { observation: ObservationV1; profile: OwnerProfile }
 interface Cases { perProtection: Scenario[] }
@@ -26,7 +27,8 @@ async function present(context: common.UIAbilityContext, o: ObservationV1, decis
 }
 
 // The packaged cases are Lukas's versioned inputs. Expected outputs never enter the model.
-export async function example(context: common.UIAbilityContext, feature: string, quiet: boolean): Promise<void> {
+export async function example(context: common.UIAbilityContext, feature: string, quiet: boolean,
+    pageCurrent: () => boolean): Promise<void> {
   if (!enabled(feature)) return;
   const bytes = context.resourceManager.getRawFileContentSync('native-cases.json');
   const cases = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as Cases;
@@ -35,11 +37,13 @@ export async function example(context: common.UIAbilityContext, feature: string,
   const o = sample.observation;
   stamp(o);
   o.origin = 'fixture';
-  const decision = new CalmGuardModel(sample.profile).decide(o, new DecideOptions()).decision;
-  await present(context, o, decision, true);
+  const current = (): boolean => pageCurrent() && enabled(feature) && generation(feature) === o.generation;
+  const evaluation = new CalmGuardModel(sample.profile).decide(o, new DecideOptions());
+  if (evaluation.decision.kind === 'quiet') await anticipateAction(context, o, evaluation.trace, 4500, current);
+  if (current()) await present(context, o, evaluation.decision, true);
 }
 
-export async function navigationLoop(context: common.UIAbilityContext): Promise<void> {
+export async function navigationLoop(context: common.UIAbilityContext, current: () => boolean): Promise<void> {
   if (!enabled('stuck')) return;
   const o = new ObservationV1();
   o.feature = 'stuck';
@@ -48,6 +52,6 @@ export async function navigationLoop(context: common.UIAbilityContext): Promise<
   o.facts['screenCycle'] = 'yes';
   o.facts['retryWithoutProgress'] = 'unknown';
   o.facts['madeProgress'] = 'no';
-  const decision = ownerDecision(o);
-  await present(context, o, decision, false);
+  const decision = await predictedOwnerDecision(context, o, current);
+  if (current()) await present(context, o, decision, false);
 }
