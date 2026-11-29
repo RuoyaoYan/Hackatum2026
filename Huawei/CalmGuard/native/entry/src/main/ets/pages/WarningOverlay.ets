@@ -26,12 +26,14 @@ struct WarningOverlay {
   private guidance(): WarningGuidance | undefined {
     const first = this.decision.choices[0];
     if (first === 'goHome') return { message: HOME_GESTURE, firstLabel: 'Use Home gesture' };
-    // Oniro has not shown Phone in front after a tap from the card, so the card carries the manual step.
-    if (deviceInfo.productModel === 'ohos') {
-      if (first === 'callBack') return { message: PHONE_CALLBACK_GUIDE, firstLabel: "OK, I'll call back" };
-      if (this.decision.choices[1] === 'openCallControls') {
-        return { message: PHONE_CONTROLS_GUIDE, firstLabel: 'Keep call', secondLabel: "I'll end it in Phone" };
-      }
+    // The status in CalmGuard can be hidden behind the app underneath this card.
+    const oniro = deviceInfo.productModel === 'ohos';
+    if (first === 'callBack') {
+      return { message: PHONE_CALLBACK_GUIDE, firstLabel: oniro ? "OK, I'll call back" : 'Call back' };
+    }
+    if (this.decision.choices[1] === 'openCallControls') {
+      return { message: PHONE_CONTROLS_GUIDE, firstLabel: 'Keep call',
+        secondLabel: oniro ? "I'll end it in Phone" : 'Open call controls' };
     }
     if ((first === 'turnOnWifi' || first === 'useKnownWifi') && deviceInfo.productModel === 'ohos') {
       return { message: WLAN_GUIDE, firstLabel: 'Open Settings' };
