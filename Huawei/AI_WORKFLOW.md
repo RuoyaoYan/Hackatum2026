@@ -26,6 +26,10 @@ The platform task asked Codex to connect real events to the owner model and demo
 
 At product revision 692ca86 the reminder stayed quiet, the urgent page raised an automatic warning over ArkWeb, and **Verify separately** returned the trusted-contact guidance. During capture the card became operable 998 ms after the request. The browser passed three cue flags to the local model. The recorded run used synthetic pages, without OCR or remote inference. The Pura candidate was signed separately and verified offline. Its installation, hardware energy measurements and spoken screen-reader operation still need target evidence. [Recording digest, packages and target results](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7250656269)
 
+## Oniro background service · 29 November 2026
+
+Codex integrated the five background adapters and a native Senior Mode control section, using scoped agents for system UI, Wi-Fi and call handling. The primary agent assembled the signed product, installed it on the isolated Oniro API 26 emulator and operated the controls in stock Settings. At product revision `3d3150f`, a benign page in the separate ArkWeb practice browser stayed quiet and an urgent page automatically opened the shared card. Both controls were ready and Dismiss returned to the same page. The verification used Node 24, the Full OpenHarmony API 20 SDK 6.0.0.47, Huawei CLI 6.1.1.280, the Oniro vendor Settings build at API 26 and HDC. The 90 local host tests include independent state and stale-window cases. The device result covers the OS service, Settings and the practice browser. [Exact revisions and test evidence](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7252171257)
+
 ## Extend this log at integration
 
 For each PR record the date and revision, model/version when available, tools, prompts or reusable instructions, changes accepted after human or automated review, tests and evidence, unsuccessful approaches and remaining limitations. Provide the actual inference flow, data retention, validation numbers and device coverage for the submitted build. Redact credentials, personal data and restricted sponsor material.
