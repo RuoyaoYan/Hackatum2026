@@ -150,3 +150,24 @@ test('all five injected warnings have readable copy and both ordered native acti
   assert.deepEqual(guarded.choices.map(choiceLabel), ['Keep call', 'End call']);
   assert.deepEqual(fixtures.savedPlace.expected.choices.map(choiceLabel), ['Open Wi-Fi settings', 'Keep mobile data']);
 });
+
+import { choiceTone, suggestedIndex } from './ets/CardCopy.ts';
+
+test('V6 emphasis suggests one choice without removing the other, and is neutral without a matching choice', () => {
+  for (const { expected } of Object.values(fixtures)) {
+    if (expected.kind === 'quiet') continue;
+    const index = suggestedIndex(expected.feature, expected.choices);
+    assert.ok(index >= 0 && index < expected.choices.length);
+    assert.equal(expected.choices.length, 2);
+  }
+  assert.equal(suggestedIndex('outgoingCall', ['keepCall', 'endCall']), 1);
+  // Advisory calls only open the native controls; that is the suggestion, never an automatic end.
+  assert.equal(suggestedIndex('outgoingCall', ['keepCall', 'openCallControls']), 1);
+  assert.equal(choiceTone('openCallControls'), 'blue');
+  assert.equal(suggestedIndex('stuck', []), -1);
+  assert.equal(suggestedIndex('wifi', ['turnOnWifi', 'keepMobileData']), 0);
+  assert.equal(suggestedIndex('familyCallback', ['callBack', 'dismiss']), 0);
+  assert.deepEqual(['callBack', 'endCall', 'verifySeparately', 'goHome', 'keepMobileData', 'dismiss'].map(choiceTone),
+    ['green', 'red', 'red', 'blue', 'secondary', 'secondary']);
+  assert.equal(cardTitle('familyCallback'), 'This may have been an accidental decline.');
+});
