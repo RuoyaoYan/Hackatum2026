@@ -83,7 +83,7 @@ export struct DecisionCard {
       choiceLabel(this.decision.choices[0]) && choiceLabel(this.decision.choices[1])) {
       WarningCard({
         title: cardTitle(this.decision.feature), message: this.guidance?.message ?? cardMessage(this.decision.feature),
-        first: this.guidance?.firstLabel ?? choiceLabel(this.decision.choices[0]), second: choiceLabel(this.decision.choices[1]),
+        first: this.guidance?.firstLabel ?? choiceLabel(this.decision.choices[0]), second: this.guidance?.secondLabel ?? choiceLabel(this.decision.choices[1]),
         onVisibility: (both: boolean) => { this.visibleControls = both; this.updateReadiness() },
         onChoice: (index: number) => {
           if (this.finished || !this.hostAcceptsInput) return

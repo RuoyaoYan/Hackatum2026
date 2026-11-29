@@ -30,7 +30,7 @@ struct WarningOverlay {
     if (deviceInfo.productModel === 'ohos') {
       if (first === 'callBack') return { message: PHONE_CALLBACK_GUIDE, firstLabel: "OK, I'll call back" };
       if (this.decision.choices[1] === 'openCallControls') {
-        return { message: PHONE_CONTROLS_GUIDE, firstLabel: 'Keep call' };
+        return { message: PHONE_CONTROLS_GUIDE, firstLabel: 'Keep call', secondLabel: "I'll end it in Phone" };
       }
     }
     if ((first === 'turnOnWifi' || first === 'useKnownWifi') && deviceInfo.productModel === 'ohos') {

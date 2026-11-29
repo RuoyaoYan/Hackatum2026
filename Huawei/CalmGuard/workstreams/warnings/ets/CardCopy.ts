@@ -11,6 +11,8 @@ export interface WarningDecision {
 export interface WarningGuidance {
   message: string;
   firstLabel: string;
+  // Optional; when absent the second choice keeps its default label.
+  secondLabel?: string;
 }
 
 const labels: Map<string, string> = new Map([
