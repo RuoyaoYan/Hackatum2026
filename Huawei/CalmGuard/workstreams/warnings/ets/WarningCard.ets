@@ -1,6 +1,6 @@
 import { curves } from '@kit.ArkUI'
 import {
-  WarningDecision, WarningGuidance, cardTitle, cardMessage, choiceLabel, choiceTone, suggestedIndex
+  WarningDecision, WarningGuidance, cardTitle, cardMessage, choiceLabel, choiceTone, guidedLabels, suggestedIndex
 } from './CardCopy'
 
 // V6 palette (ui-preview/README.md). Green carries dark text to keep contrast for large labels.
@@ -326,8 +326,8 @@ export struct DecisionCard {
       WarningCard({
         title: cardTitle(this.decision.feature),
         message: this.guidance?.message ?? cardMessage(this.decision.feature),
-        first: this.guidance?.firstLabel ?? choiceLabel(this.decision.choices[0]),
-        second: choiceLabel(this.decision.choices[1]),
+        first: guidedLabels(this.decision.choices, this.guidance)[0],
+        second: guidedLabels(this.decision.choices, this.guidance)[1],
         firstTone: choiceTone(this.decision.choices[0]),
         secondTone: choiceTone(this.decision.choices[1]),
         suggested: this.suggestion(),

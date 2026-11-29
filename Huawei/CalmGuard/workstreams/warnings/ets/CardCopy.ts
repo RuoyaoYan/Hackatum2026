@@ -12,6 +12,13 @@ export interface WarningDecision {
 export interface WarningGuidance {
   message: string;
   firstLabel: string;
+  // Optional; when absent the second choice keeps its default label.
+  secondLabel?: string;
+}
+
+// Labels shown for a decision; platform guidance may replace either label, never the choice IDs.
+export function guidedLabels(choices: readonly string[], guidance?: WarningGuidance): string[] {
+  return [guidance?.firstLabel ?? choiceLabel(choices[0] ?? ''), guidance?.secondLabel ?? choiceLabel(choices[1] ?? '')];
 }
 
 const labels: Map<string, string> = new Map([
