@@ -13,7 +13,7 @@ We designed and calibrated it for older adults, where mistakes cost the most. Th
 | Deliverable | Location |
 | --- | --- |
 | Public source | [Final source on `main`](https://github.com/RuoyaoYan/Hackatum2026/tree/main) |
-| Recorded demonstration | The team recorded the 6.49-second [Pura 70 cross-app run](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394). The recording is held on the lab laptop; the linked report contains its checksum and what it shows. |
+| Recorded demonstration | [17-second Oniro demo](https://github.com/RuoyaoYan/Hackatum2026/releases/download/v0.2.0/CalmGuard-Oniro-Demo.mp4) recorded from native screen captures. Sharing the synthetic ArkWeb reminder stays quiet, the urgent notice raises a warning, and **Verify separately** closes it. [Separate Pura 70 automatic-check evidence](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394) |
 | Signed `.hap` packages | [CalmGuard 0.2.0 for Oniro](https://github.com/RuoyaoYan/Hackatum2026/releases/tag/v0.2.0) includes the separate practice browser, SHA-256 checksums and the exact source commit. [Signed build log](https://github.com/RuoyaoYan/Hackatum2026/actions/runs/46243720060) · [Pura 70 lab build](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394) |
 | Architecture and implementation | [On-device observation, prediction and recovery](#architecture-and-on-device-intelligence) |
 | AI workflow and product AI documentation | [AI_WORKFLOW.md](AI_WORKFLOW.md) |
@@ -68,6 +68,7 @@ flowchart LR
 
 ### Validation snapshot
 * **Host and ArkTS parity suite:** 103/103 CalmGuard tests passed on Node 24.22.3 after merging the eight workstreams. The staged product and practice-browser inputs match the tested `096737e` revision byte for byte. The suite covers contract validation, call-answer races, consent, Settings events, browser settling and the habit estimate.
+* **Published HAPs on clean Oniro API 26:** both downloaded packages installed and launched. The separate ArkWeb app shared both practice pages. CalmGuard gave a quiet result for the reminder, showed an operable warning for the urgent notice, and closed it when the operator selected **Verify separately**. [Runtime check](https://github.com/RuoyaoYan/Hackatum2026/actions/runs/46244329580/job/141287936394#logs) · [Recorded result](https://github.com/RuoyaoYan/Hackatum2026/releases/download/v0.2.0/CalmGuard-Oniro-Demo.mp4)
 * **Five-protection matrix (`verify-five.mts`):** 18/18 rows pass (positive, quiet, disabled, missing-capability and unreadable-screen cases).
 * **Personalized replay (`replay.mts`):**
   * Owner `anna` wants Wi-Fi reminders at the saved place: priors give `5 warnings, 3 misses, 0 unnecessary`, learned gives `6 warnings, 2 misses, 0 unnecessary`. The same saved-place observation changes from quiet to warning.

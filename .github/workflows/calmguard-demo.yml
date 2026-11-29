@@ -35,7 +35,7 @@ jobs:
           oniro-app emulator install &
           emulator_install=$!
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends aria2 qemu-system-x86 qemu-utils
+          sudo apt-get install -y --no-install-recommends aria2 ffmpeg qemu-system-x86 qemu-utils
           archive="$RUNNER_TEMP/calmguard-tools.zip"
           aria2c --split=12 --max-connection-per-server=12 --min-split-size=32M \
             --file-allocation=none --dir="$RUNNER_TEMP" --out="${archive##*/}" "$CLI_URL"
