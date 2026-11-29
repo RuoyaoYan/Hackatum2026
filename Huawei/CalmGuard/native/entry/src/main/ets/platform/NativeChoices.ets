@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import type { Want } from '@kit.AbilityKit';
 import { settings } from '@kit.BasicServicesKit';
 import type { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -16,6 +17,22 @@ export const PHONE_CONTROLS_GUIDE = 'Open Phone. If a call is active, tap End on
 
 export function phoneGuide(choice: string): string {
   return choice === 'openCallControls' ? PHONE_CONTROLS_GUIDE : PHONE_CALLBACK_GUIDE;
+}
+
+function settingsBundle(): string {
+  return deviceInfo.productModel === 'ADY-AL00' ? 'com.huawei.hmos.settings' : 'com.ohos.settings';
+}
+
+export async function openAccessibilitySettings(context: common.UIAbilityContext): Promise<void> {
+  const bundle = settingsBundle();
+  const want: Want = {
+    bundleName: bundle,
+    abilityName: bundle + '.MainAbility',
+    action: 'ohos.want.action.viewData',
+    uri: 'accessibility_feature'
+  };
+  if (bundle === 'com.ohos.settings') want.moduleName = 'phone';
+  await context.startAbility(want);
 }
 
 export async function openWifiSettings(context: common.UIAbilityContext): Promise<string> {
@@ -36,7 +53,7 @@ export async function openWifiSettings(context: common.UIAbilityContext): Promis
   if (!allowed()) {
     return 'Wi-Fi request cancelled.';
   }
-  const bundle = deviceInfo.productModel === 'ADY-AL00' ? 'com.huawei.hmos.settings' : 'com.ohos.settings';
+  const bundle = settingsBundle();
   try {
     await context.startAbility({ bundleName: bundle, abilityName: bundle + '.MainAbility',
       action: 'ohos.want.action.viewData', uri: 'wifi_entry' });

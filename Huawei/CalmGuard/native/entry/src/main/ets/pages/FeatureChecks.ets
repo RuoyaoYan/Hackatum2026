@@ -7,6 +7,7 @@ import { beginCallCheck, endCallCheck } from '../platform/CallChecks';
 import { FamilyCallRecovery } from '../platform/FamilyCallCheck';
 import { resetWifiLearning } from '../platform/WifiCheck';
 import { clearSharedText } from '../platform/ManualTextCheck';
+import { openAccessibilitySettings } from '../platform/NativeChoices';
 import { warningHost } from '../warning/WarningHost';
 
 const titles: string[] = ['Accidental calls', 'Familiar Wi-Fi', 'Navigation help', 'Scam warnings', 'Family callback'];
@@ -137,8 +138,7 @@ struct FeatureChecks {
           }
           if (this.selected === 3) {
             this.control('Open system Accessibility settings', () => {
-              this.ctx().startAbility({ bundleName: 'com.ohos.settings', moduleName: 'phone', abilityName: 'com.ohos.settings.MainAbility',
-                action: 'ohos.want.action.viewData', uri: 'accessibility_feature' })
+              openAccessibilitySettings(this.ctx())
                 .catch(() => { this.result = 'Open Settings, then Accessibility, and select CalmGuard browser protection.'; });
             })
             this.control('Open practice browser', () => {

@@ -28,6 +28,7 @@ const hooks = registerHooks({
   }
 });
 const choices = await import(new URL('NativeChoices.ets', platform).href);
+const { default: device } = await import('@ohos.deviceInfo');
 hooks.deregister();
 
 type Want = Record<string, unknown>;
@@ -41,6 +42,32 @@ function phoneContext(accepts: (want: Want) => boolean) {
     }
   };
 }
+
+test('Accessibility Settings opens the verified target route and carries refusals to the UI', async () => {
+  const action = 'ohos.want.action.viewData';
+  const uri = 'accessibility_feature';
+  try {
+    const oniro = phoneContext(() => true);
+    await choices.openAccessibilitySettings(oniro);
+    assert.deepEqual(oniro.wants, [{
+      bundleName: 'com.ohos.settings', moduleName: 'phone', abilityName: 'com.ohos.settings.MainAbility', action, uri
+    }]);
+
+    device.productModel = 'ADY-AL00';
+    const puraWant = {
+      bundleName: 'com.huawei.hmos.settings', abilityName: 'com.huawei.hmos.settings.MainAbility', action, uri
+    };
+    const pura = phoneContext(() => true);
+    await choices.openAccessibilitySettings(pura);
+    assert.deepEqual(pura.wants, [puraWant]);
+
+    const denied = phoneContext(() => false);
+    await assert.rejects(choices.openAccessibilitySettings(denied), { code: 16000053 });
+    assert.deepEqual(denied.wants, [puraWant], 'a refusal is reported without a second start request');
+  } finally {
+    device.productModel = 'ohos';
+  }
+});
 
 test('a Phone choice never throws, never dials a number and always carries the manual step', async () => {
   for (const choice of ['callBack', 'openCallControls']) {
