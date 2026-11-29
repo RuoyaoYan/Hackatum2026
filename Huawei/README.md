@@ -26,7 +26,7 @@ The platform adapter turns an OS event into a versioned observation with the tar
 
 ## Integration and evidence
 
-[Four work packages and owners](../README.md) · [Shared model, fixtures and individual test commands](CalmGuard/README.md) · [Build and target guide](docs/build-and-demo.md)
+[Submission and verified scope](../README.md) · [Shared model, fixtures and individual test commands](CalmGuard/README.md) · [Build and target guide](docs/build-and-demo.md)
 
 | Sponsor criterion | Evidence the team will deliver |
 | --- | --- |
@@ -41,4 +41,4 @@ The four workstreams build toward the MVP. Track runtime proofs and the final de
 
 ## Earlier references
 
-The idea gallery documents kickoff research. The earlier bill and in-call Wi-Fi issues #9–16 and their historical revisions describe a previous design. This page and the four current issues replace those requirements. The early root `guardrails-plan.md` proposed a helper PIN, wider device controls and a stretch scam reader. The owner controls, five protections and on-device screen check above supersede it. First Contact is a separate feasibility experiment.
+The idea gallery documents kickoff research. The [earlier CalmGuard plan](ElderSafetyNet/README.md) and issues #9–16 cover bill verification and in-call Wi-Fi. The current product follows the five protections above.

@@ -41,7 +41,7 @@ This file covers both parts of the Huawei challenge's `AI_WORKFLOW.md` requireme
 * **The normal App Builder signature was rejected on the Pura 70 (`9568393`):** we switched to Full SDK `hap-sign-tool sign-app -compatibleVersion 20 -signCode 1` with target-specific profiles, and checked the result separately with `verify-app` and `verify-profile`.
 * **ArkWeb local navigation and V6 button animation races:** ArkWeb rejected navigation between fixture files, so the raw HTML resources are now loaded directly. V6 press animations briefly failed visibility checks; measuring visibility on the stationary parent element and limiting the transparent floating window's touch region fixed this.
 * **Lease expiry on a slow emulator:** on an AMD Ryzen laptop running Oniro in software emulation (`--accel tcg` + `noapic`), the 2.5 s browser warning lease expired before the card became usable. A bounded 6-second preparation phase (dae1fc3) keeps stale-warning expiry, but that guest needs 5.7–6.5 s, so the card was usable in only 1 of 3 runs. A limit that scales with device speed is still open.
-* **Stage-2 small language models (`Ivonnet-0.8B` / `hs-decide-1-flash`):** researched and drafted on separate experimental branches (`codex/calmguard-profile`, `codex/calmguard-ivonnet`). In a first Mac CPU run, 9 of 10 ambiguous messages timed out at 8 seconds and no final decision changed ([#25](https://github.com/RuoyaoYan/Hackatum2026/issues/25)). We left the models out of the `0.2.0` `.hap` to avoid an unverified C++ NDK build and to keep safety decisions deterministic and auditable. Since 096737e the app has an optional Stage 2 hook with a 300 ms deadline that keeps the Stage 1 decision when inference is missing, fails, is malformed or arrives late; nothing is attached to it.
+* **Stage 2 decision model trials:** on the Mac CPU, 9 of 10 ambiguous Ivonnet cases timed out at eight seconds and zero final decisions changed. The [host evaluator and native draft](Huawei/CalmGuard/workstreams/profile/IVONNET_0.8B.md) document the research. The app uses synchronous Stage 1. Its optional 300 ms decision hook retains Stage 1 when inference is unavailable, malformed or late. [Trial and remaining native work](https://github.com/RuoyaoYan/Hackatum2026/issues/25)
 
 ---
 
@@ -85,14 +85,14 @@ flowchart LR
 * **Explicit `FeedbackV1`** (`right` / `wrong`) updates the local `OwnerProfile`, which the next decision reads. **Reset learning** clears the learned counts.
 
 ### Data handling and privacy
-* **No cloud or remote inference:** CalmGuard uses no API keys or remote endpoints and does not request the `INTERNET` permission. It requests `GET_NETWORK_INFO` and `GET_WIFI_INFO` only to read connection state.
-* **Adapter boundary:** raw screen text, pixels, phone numbers, contact names, network names and location stay behind their OS adapters. They are never written into `ObservationV1` or stored in history.
+* **Local inference:** production analysis runs on the device without network access. `GET_NETWORK_INFO` and `GET_WIFI_INFO` read current network state, and `READ_CALL_LOG` supports the owner-enabled family missed-call check.
+* **Adapter boundary:** text is reduced to cue flags in memory. The app stores a salted fingerprint for the selected family number and for the saved access point in local preferences. The model receives categorical facts and opaque local tokens.
 * **Opaque local tokens:** saved-place routines use a random opaque `bucketId` and a coarse `localTimeBand` (`morning` / `afternoon` / `evening` / `night`). Replacing a saved place issues a new token.
 * **Short-lived scam checks:** screen text exists only in memory during the local cue check and is discarded afterwards. The `0.2.0` app reads accessibility text only and has no OCR path. The scam lane's scheduler allows an OCR fallback only for unreadable screens with permission, and every emulator and fixture run recorded 0 OCR captures.
 * **Owner control and reset:** switching off a protection immediately cancels its listeners, timers and cards. **Reset learning** deletes learned counts, habit estimates and feedback corrections and keeps the owner's switches and saved place.
 
 ### Validation approach and results
-* **Deterministic unit and parity tests:** `92/92` host tests pass (`node --test "Huawei/CalmGuard/**/*.test.mts"`). They check exact parity between `model.mts` and the ArkTS `CalmGuardModel.ets`, including randomized sequences of `decide`, `feedback`, `learn`, `toggle` and `reset`, and between `cues.mts`/`screen-check.mts` and `ScamCheck.ets`. The habit estimate exists only in the ArkTS model; separate tests cover its updates, reset, and the Stage 2 skip and fallback cases.
+* **Deterministic unit and parity tests:** `103/103` CalmGuard tests passed on the merged checkout (`node --test "Huawei/CalmGuard/**/*.test.mts"`). They cover contract inputs, randomized shared decisions, scam text and scheduler parity, and separate ArkTS assertions for habit updates, reset and Stage 2 fallback.
 * **Five-protection matrix (`verify-five.mts`):** `18/18` rows pass across positive, quiet, disabled, missing-capability and unreadable-screen cases.
 * **Cold-start vs. learned replay (`replay.mts`, synthetic histories):**
   * `anna` (wants Wi-Fi at the saved place): priors `5 warnings / 3 misses / 0 unnecessary`, learned `6 warnings / 2 misses / 0 unnecessary` (`saved place, usual morning` changes from quiet to warning).
@@ -106,4 +106,4 @@ flowchart LR
 * **Slow devices:** on a software-emulated Oniro guest the automatic warning card was usable in only 1 of 3 runs, because preparation takes about as long as the 6-second bound.
 * **Advisory-first actions:** atomic conditional call hang-up and opening Phone directly from a floating overlay (`201`) were not verified on target hardware, so the call and callback protections stay advisories with manual steps.
 * **Phone build:** the Pura 70 still runs 4fccb24. The habit-tracking build needs a phone signing profile that covers `GET_WIFI_INFO` and `READ_CALL_LOG`.
-* **Stage-2 fusion:** the app has the bounded hook, but no model is attached. Research prototypes that combine Stage-1 behavioral tracking with a compact Apache-2.0 on-device decision model (`Ivonnet-0.8B` / `hs-decide-1-flash`) are on separate branches. We will revisit them once NDK/NPU runtimes are validated end to end.
+* **Stage 2 fusion:** the optional hook ships without a model. Model research and the N-API draft are in the [profile workstream](Huawei/CalmGuard/workstreams/profile/FUSION_ARCHITECTURE.md).

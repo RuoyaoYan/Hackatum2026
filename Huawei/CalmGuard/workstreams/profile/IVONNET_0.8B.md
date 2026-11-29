@@ -2,6 +2,8 @@
 
 This guide explains how to test and integrate [`illuin/Ivonnet-0.8B`](https://huggingface.co/illuin/Ivonnet-0.8B) into CalmGuard’s profile workstream (`Huawei/CalmGuard/workstreams/profile/`) and which on-device inference engines can run it on **Huawei / HarmonyOS NEXT** phones (API 20+, e.g. Pura 70).
 
+The [Ivonnet sources](ivonnet/) contain the protocol, C++ backend, and draft N-API bridge. The host evaluator can use a loopback `/v1/systemone` server with `node Huawei/CalmGuard/workstreams/profile/cues/eval.mts ivonnet`. The [native app draft at `b74ab4a`](https://github.com/RuoyaoYan/Hackatum2026/commit/b74ab4a) records the experimental wiring. It still needs an asset loader, entry-module build wiring, and device validation. The staged CalmGuard app uses its integrated Stage 1 model. [Native integration status](https://github.com/RuoyaoYan/Hackatum2026/issues/25)
+
 ---
 
 ## 1. Why `Ivonnet-0.8B` Fits CalmGuard
