@@ -84,8 +84,7 @@ class BrowserAutoPublisher {
   }
 
   loaded(read: VisibleTextReader): void {
-    if (this.read) return;
-    this.read = read;
+    if (!this.read) this.read = read;
     this.schedule();
   }
 
@@ -196,7 +195,6 @@ class BrowserAutoPublisher {
         this.invalidateCurrent(current);
         return;
       }
-      this.checkedNavigation = true;
       const text = await read();
       if (!(await this.activeAndUnlocked()) || !this.canRead(current) ||
         text.length > 4096 || readableLetters(text) < MIN_LETTERS) {
@@ -204,6 +202,7 @@ class BrowserAutoPublisher {
         return;
       }
       const cues = analyzeText(text);
+      this.checkedNavigation = true;
       const parameters = challengeFields(current, challenge, generation);
       parameters['urgency'] = cues.urgency;
       parameters['credentialRequest'] = cues.credentialRequest;

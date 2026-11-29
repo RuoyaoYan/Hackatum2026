@@ -21,6 +21,12 @@ const result = check.check(state, 'manual', reader, monotonicNowMs);
 
 `linesFromAccessibilityTree()` is the platform adapter: the visible text, content descriptions and labels of the foreground window's elements, in tree order. Pass the strings unchanged; `collectLines` drops empties and repeats.
 
+## Automatic scheduling
+
+The [issue #23 Accessibility harness at 503d79b](https://github.com/RuoyaoYan/Hackatum2026/blob/503d79b/Huawei/CalmGuard/workstreams/scam/harness/entry/src/main/ets/a11y/ScamA11yExtension.ets) uses the ArkTS **CheckScheduler**. It waits for eligible content to settle and returns a due screen state. The Node parity test compares its cancellation and settle behavior with the TypeScript scheduler.
+
+The platform ArkWeb companion uses its own consent and challenge handshake. If an automatic text read is unreadable, a later eligible page-end or foreground event can request another check for that page. Idle pages have no retry timer.
+
 ## What is and is not verified
 
 - Behaviour: `../scam-parity.test.mts` loads this exact source in Node and compares it with `../cues.mts` and `../screen-check.mts` on the page text, paired sentences and an OCR-budget/permission sequence.

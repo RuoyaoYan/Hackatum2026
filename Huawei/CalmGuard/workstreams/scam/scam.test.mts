@@ -115,6 +115,19 @@ test('OCR runs only when text is insufficient, once per eligible change and with
   assert.equal(check.stats.browser.ocrCaptures, 2);
 });
 
+test('a page that is still rendering is read again once its text appears (seen on the emulator)', () => {
+  const check = new ScreenCheck(() => 0);
+  let visible: string | null = '';
+  const port: ScreenReader = { readText: () => visible, readOnceWithLocalOcr: () => null };
+  const loading = { ...screen, safeLocalOcrAvailable: false, revisionId: 'nav-1' };
+  assert.equal(check.check(loading, 'automatic', port).skipped, 'unreadable');
+  visible = scamPage;
+  const later = check.check(loading, 'automatic', port);
+  assert.equal(later.observation?.facts.credentialRequest, 'yes');
+  assert.equal(check.check(loading, 'automatic', port).skipped, 'duplicate');
+  assert.deepEqual([check.stats.browser.accessibleReads, check.stats.browser.ocrCaptures], [2, 0]);
+});
+
 test('missing permissions: no accessibility text and no OCR grant', () => {
   const check = new ScreenCheck(() => 0);
   const { port, counts } = reader(null, scamPage);

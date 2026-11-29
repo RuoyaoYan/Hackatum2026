@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
@@ -28,6 +29,7 @@ function dispatchCommonEvent(event: string, parameters: Record<string, unknown>,
 const sent: Array<{ event: string, options: { bundleName: string, parameters: Record<string, unknown> } }> = [];
 let locked = false;
 let activeScreen = true;
+let relayBrowserEvents = false;
 let presentedWarning: { decision: { incidentId: string, kind: string, mode: string, choices: string[] }, current: () => boolean } | undefined;
 let closedBrowser = 0;
 const practiceBrowser = 'org.hackatum.calmguard.browserfixture';
@@ -46,6 +48,10 @@ const accessibilityContext = {
 };
 sdk.set('accessibility-context', accessibilityContext);
 sdk.set('@ohos.commonEventManager', {
+  Support: {
+    COMMON_EVENT_SCREEN_OFF: 'usual.event.SCREEN_OFF', COMMON_EVENT_SCREEN_ON: 'usual.event.SCREEN_ON',
+    COMMON_EVENT_SCREEN_LOCKED: 'usual.event.SCREEN_LOCKED', COMMON_EVENT_SCREEN_UNLOCKED: 'usual.event.SCREEN_UNLOCKED',
+  },
   createSubscriber: async (filter: EventFilter) => filter,
   subscribe: (sub: EventFilter, cb: (err: unknown, data: EventPayload) => void) => commonListeners.set(sub, cb),
   unsubscribe: (sub: EventFilter) => commonListeners.delete(sub),
@@ -56,11 +62,15 @@ sdk.set('@ohos.commonEventManager', {
       if (!suppressChoiceEvent) dispatchCommonEvent(event, {}, ownerBundle);
     } else {
       sent.push({ event, options });
+      if (relayBrowserEvents && event.startsWith('org.hackatum.calmguard.auto.')) {
+        dispatchCommonEvent(event, options.parameters, options.bundleName === ownerBundle ? practiceBrowser : ownerBundle);
+      }
     }
     cb();
   }
 });
-sdk.set('@ohos.screenLock', { isLocked: () => locked });
+sdk.set('@ohos.screenLock', { isLocked: () => locked, isScreenLocked: async () => locked });
+sdk.set('@kit.ArkTS', { generateRandomUUID: randomUUID });
 sdk.set('@ohos.power', { isActive: () => activeScreen });
 sdk.set('warning', {
   presentDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] }, _fixture: boolean, current: () => boolean) => {
@@ -131,13 +141,16 @@ const moduleHooks = registerHooks({
     if (specifier === '../platform/AutoBrowserCheck') return { url: new URL('AutoBrowserCheck.ets', platform).href, shortCircuit: true };
     if (specifier === './ProtectionState' || specifier === '../platform/ProtectionState') return { url: new URL('ProtectionState.ets', platform).href, shortCircuit: true };
     if (specifier === './OwnerModel' || specifier === '../platform/OwnerModel') return { url: new URL('OwnerModel.ets', platform).href, shortCircuit: true };
-    if (specifier === '../integrated/ScamCheck') return { url: new URL('../scam/ets/ScamCheck.ets', import.meta.url).href, shortCircuit: true };
+    if (specifier === '../integrated/ScamCheck' || specifier === './integrated/ScamCheck') return { url: new URL('../scam/ets/ScamCheck.ets', import.meta.url).href, shortCircuit: true };
     if (specifier === '../integrated/CalmGuardModel') return {
       url: new URL('../profile/ets/CalmGuardModel.ets', import.meta.url).href, shortCircuit: true
     };
     return next(specifier, context);
   },
   load(url, context, next) {
+    if (url === 'mock:@kit.ArkTS') return {
+      format: 'module', source: 'export const util = globalThis.calmGuardTestSdk.get("@kit.ArkTS")', shortCircuit: true
+    };
     if (url === 'mock:@kit.AccessibilityKit') return { format: 'module', source: 'const context = globalThis.calmGuardTestSdk.get("accessibility-context"); export class AccessibilityExtensionAbility { context = context }', shortCircuit: true };
     if (url === 'mock:@kit.AbilityKit') return { format: 'module', source: 'export const common = {}', shortCircuit: true };
     if (url === 'mock:@kit.PerformanceAnalysisKit') return { format: 'module', source: 'export const hilog = { info() {}, warn() {} }', shortCircuit: true };
@@ -164,6 +177,7 @@ const owner = await import(new URL('OwnerModel.ets', platform).href);
 const ownerProcess = await import(new URL('ProtectionState.ets?owner-process', platform).href);
 const { default: BrowserService } = await import(new URL('../accessibility/CalmGuardBrowserService.ets', platform).href);
 const automatic = await import(new URL('AutoBrowserCheck.ets', platform).href);
+const { browserAutoPublisher } = await import(new URL('./browser-fixture/BrowserAutoPublisher.ets', import.meta.url).href);
 const { BROWSER_SESSION_FIELDS, hasBrowserEventFields } = await import(new URL('BrowserEventFields.ets', platform).href);
 const call = await import(new URL('CallChecks.ets', platform).href);
 moduleHooks.deregister();
@@ -508,6 +522,70 @@ test('automatic browser subscriptions require both consents and revoke pending o
   await automatic.startAutoBrowser({}, async () => true, () => true);
   publish(prefix + 'ready', { revision: 'f'.repeat(32) });
   assert.equal(sent.length, 9, 'OS disconnect ends automatic work even when manual remains enabled');
+});
+
+test('a later page-end can retry an unreadable document and reach the native warning decision', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const service = new BrowserService();
+  const start = sent.length;
+  const scopeStart = scopes.length;
+  const previousClosed = closedBrowser;
+  const prefix = 'org.hackatum.calmguard.auto.';
+  const types = () => sent.slice(start).map(item => item.event.slice(prefix.length));
+  let text = '';
+  let reads = 0;
+  // The normal ArkWeb onPageEnd path calls loaded() for the current allowlisted document.
+  const pageEnded = () => browserAutoPublisher.loaded(async () => { reads++; return text; });
+  relayBrowserEvents = true;
+  try {
+    settings.setProtectionEnabled({}, 'scam', true);
+    owner.ownerProtectionChanged('scam');
+    owner.loadOwnerModel({});
+    owner.resetOwnerLearning();
+    service.onConnect();
+    await settle();
+    browserAutoPublisher.setForeground(true);
+    browserAutoPublisher.setVisible(true);
+    await settle();
+    pageEnded();
+    t.mock.timers.tick(750);
+    await settle();
+    assert.equal(reads, 1);
+    assert.deepEqual(types(), ['ready', 'challenge', 'invalid']);
+    assert.equal(presentedWarning, undefined);
+
+    text = 'Urgent: confirm your password and pay with gift cards today.';
+    t.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(reads, 1, 'no retries without another eligible event');
+    pageEnded();
+    t.mock.timers.tick(750);
+    await settle();
+    assert.equal(reads, 2);
+    assert.deepEqual(types(), ['ready', 'challenge', 'invalid', 'ready', 'challenge', 'result']);
+    assert.equal(presentedWarning?.decision.kind, 'warning');
+    const payload = sent.at(-1)!.options.parameters;
+    assert.deepEqual(Object.keys(payload).sort(),
+      ['challenge', 'credentialRequest', 'generation', 'revision', 'unusualPayment', 'urgency']);
+    assert.equal(JSON.stringify(payload).includes(text), false);
+
+    pageEnded();
+    t.mock.timers.tick(750);
+    await settle();
+    assert.equal(reads, 2, 'a successful read remains deduplicated');
+  } finally {
+    browserAutoPublisher.setVisible(false);
+    browserAutoPublisher.setForeground(false);
+    browserAutoPublisher.beginNavigation();
+    service.onDisconnect();
+    settings.setProtectionEnabled({}, 'scam', false);
+    owner.ownerProtectionChanged('scam');
+    relayBrowserEvents = false;
+    sent.splice(start);
+    scopes.splice(scopeStart);
+    closedBrowser = previousClosed;
+  }
 });
 
 test('connected service reads settings written by an independent owner process', async () => {
