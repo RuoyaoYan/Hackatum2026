@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { openPhone } from './NativeChoices';
+import { openPhone, PHONE_CALLBACK_GUIDE } from './NativeChoices';
 import { enabled, generation } from './ProtectionState';
 
 @Component
@@ -22,10 +22,9 @@ export struct FamilyCallRecovery {
     this.busy = true;
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      await openPhone(context);
-      this.message = 'Phone requested. Choose the person in your recent calls.';
+      this.message = await openPhone(context, 'callBack');
     } catch {
-      this.message = 'Open the Phone app and choose the person in your recent calls.';
+      this.message = PHONE_CALLBACK_GUIDE;
     } finally {
       this.busy = false;
     }

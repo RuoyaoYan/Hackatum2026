@@ -2,7 +2,7 @@ import { DecisionV1 } from '../integrated/CalmGuardModel';
 import { WarningDecision, WarningGuidance } from '../integrated/warnings/CardCopy';
 import { DecisionCard } from '../integrated/warnings/WarningCard';
 import { warningHost } from '../warning/WarningHost';
-import { HOME_GESTURE, WLAN_GUIDE } from '../platform/NativeChoices';
+import { HOME_GESTURE, PHONE_CALLBACK_GUIDE, PHONE_CONTROLS_GUIDE, WLAN_GUIDE } from '../platform/NativeChoices';
 import deviceInfo from '@ohos.deviceInfo';
 
 // The host creates a new window and LocalStorage for every feature, incident and generation.
@@ -26,6 +26,13 @@ struct WarningOverlay {
   private guidance(): WarningGuidance | undefined {
     const first = this.decision.choices[0];
     if (first === 'goHome') return { message: HOME_GESTURE, firstLabel: 'Use Home gesture' };
+    // Oniro has not shown Phone in front after a tap from the card, so the card carries the manual step.
+    if (deviceInfo.productModel === 'ohos') {
+      if (first === 'callBack') return { message: PHONE_CALLBACK_GUIDE, firstLabel: "OK, I'll call back" };
+      if (this.decision.choices[1] === 'openCallControls') {
+        return { message: PHONE_CONTROLS_GUIDE, firstLabel: 'Keep call' };
+      }
+    }
     if ((first === 'turnOnWifi' || first === 'useKnownWifi') && deviceInfo.productModel === 'ohos') {
       return { message: WLAN_GUIDE, firstLabel: "I'll open Settings" };
     }
