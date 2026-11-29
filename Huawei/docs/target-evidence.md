@@ -21,7 +21,7 @@ The same two-app interaction was recorded on the signed 8eb4d8d build. **Already
 
 On the same build we also tapped **Open Wi-Fi settings** and **Go to Home** in separate fixture warnings over stock Settings. Each choice closed its card. The foreground window and visible controls still belonged to the previously open Settings Accessibility shortcut picker. The WLAN control and launcher were not reached in these trials.
 
-Genuine in-app navigation on 8eb4d8d also reached the model. The first measured Back stayed quiet. A second Back during the repeated page cycle produced one live warning. Tapping **Go to Home** closed it and left the CalmGuard overview in front. The owner feedback was saved. The platform now offers the system Home gesture as guidance and labels the Oniro Wi-Fi action **Open Settings**.
+Genuine in-app navigation on 8eb4d8d also reached the model. The first measured Back stayed quiet. A second Back during the repeated page cycle produced one live warning. Tapping **Go to Home** closed it and left the CalmGuard overview in front. The owner feedback was saved. On 1985a02 **Keep mobile data** dismissed the card and the timing app underneath accepted a new input. In a separate trial **Open Settings** closed its card. Ten seconds later the timing app still had focus. The Oniro Wi-Fi card now explains how the owner can open Settings and choose WLAN.
 
 ### System Accessibility entry
 

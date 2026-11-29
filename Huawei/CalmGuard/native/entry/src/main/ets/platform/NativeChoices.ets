@@ -6,7 +6,7 @@ import screenLock from '@ohos.screenLock';
 import { enabled, generation } from './ProtectionState';
 
 export const HOME_GESTURE = 'Swipe up from the bottom edge to go Home. If you see a Home button, tap it.';
-export const WLAN_GUIDE = 'In Settings, choose WLAN to pick a network. You can also stay on mobile data.';
+export const WLAN_GUIDE = 'From your Home screen, open Settings. Tap WLAN, then choose a network.';
 
 export async function openWifiSettings(context: common.UIAbilityContext): Promise<string> {
   const consent = generation('wifi');
@@ -14,19 +14,11 @@ export async function openWifiSettings(context: common.UIAbilityContext): Promis
     power.isActive() && !screenLock.isLocked();
   if (!allowed()) return 'Wi-Fi request cancelled.';
   if (deviceInfo.productModel === 'ohos') {
-    try {
-      // The OEM Settings app publishes this exact Want for its WLAN launcher shortcut.
-      await context.startAbility({ bundleName: 'com.ohos.settings', moduleName: 'phone',
-        abilityName: 'com.ohos.settings.MainAbility', parameters: { shortcutUri: 'wifi_entry' } });
-      return 'Settings requested. On the main Settings page, choose WLAN.';
-    } catch {
-      if (!allowed()) return 'Wi-Fi request cancelled.';
-    }
+    return WLAN_GUIDE;
   }
   try {
     if (await settings.openNetworkManagerSettings(context)) {
-      return deviceInfo.productModel === 'ohos' ? 'Settings requested. On the main Settings page, choose WLAN.' :
-        'Wi-Fi settings requested.';
+      return 'Wi-Fi settings requested.';
     }
   } catch {
     // Some images expose WLAN through the ordinary Settings ability.

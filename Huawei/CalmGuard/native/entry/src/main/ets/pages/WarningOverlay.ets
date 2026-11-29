@@ -27,7 +27,7 @@ struct WarningOverlay {
     const first = this.decision.choices[0];
     if (first === 'goHome') return { message: HOME_GESTURE, firstLabel: 'Use Home gesture' };
     if ((first === 'turnOnWifi' || first === 'useKnownWifi') && deviceInfo.productModel === 'ohos') {
-      return { message: WLAN_GUIDE, firstLabel: 'Open Settings' };
+      return { message: WLAN_GUIDE, firstLabel: "I'll open Settings" };
     }
     return undefined;
   }
