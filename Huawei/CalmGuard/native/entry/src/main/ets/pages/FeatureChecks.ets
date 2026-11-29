@@ -130,7 +130,11 @@ struct FeatureChecks {
           this.control('All protections', () => { navigationSignals.back(); this.select(-1); })
           Text(titles[this.selected]).fontSize(29).fontWeight(FontWeight.Bold).fontColor('#173A30')
           Text(descriptions[this.selected]).fontSize(17).fontColor('#293E36')
-          this.control(this.flags[this.selected] ? 'Turn protection off' : 'Turn protection on', () => this.toggle(), true)
+          if (this.flags[this.selected]) {
+            this.control('Turn protection off', () => this.toggle(), true)
+          } else {
+            this.control('Turn protection on', () => this.toggle(), true)
+          }
           if (this.selected === 3) {
             this.control('Open system Accessibility settings', () => {
               this.ctx().startAbility({ bundleName: 'com.ohos.settings', moduleName: 'phone', abilityName: 'com.ohos.settings.MainAbility',
