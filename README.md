@@ -6,10 +6,10 @@ CalmGuard helps older adults recover from likely mistakes while using their phon
 
 | Task | First owner | First independently testable result |
 | --- | --- | --- |
-| [#20 · Platform and signing](https://github.com/RuoyaoYan/Hackatum2026/issues/20) | dollarviper | Build and launch the starter on Oniro, publish target capabilities and exact-call action limits. Coordinates USB Pura 70 access. |
-| [#21 · Profile and decisions](https://github.com/RuoyaoYan/Hackatum2026/issues/21) | RuoyaoYan | Predict different Wi-Fi intentions for the same observation using two synthetic owners. Test all five policies. |
-| [#22 · Warnings and settings](https://github.com/RuoyaoYan/Hackatum2026/issues/22) | Lukasinode | Drive the card, countdown, five toggles and reset from injected decisions and a fake clock. |
-| [#23 · Scam checks and verification](https://github.com/RuoyaoYan/Hackatum2026/issues/23) | mortar3108 | Distinguish risky and benign synthetic text and prove when automatic OCR stays idle. |
+| [#20 · Connect CalmGuard to the phone and emulator](https://github.com/RuoyaoYan/Hackatum2026/issues/20) | dollarviper | Build and launch the starter on Oniro, publish target capabilities and exact-call action limits. Coordinates USB Pura 70 access. |
+| [#21 · Build the model that predicts when someone needs help](https://github.com/RuoyaoYan/Hackatum2026/issues/21) | Lukasinode | Predict different Wi-Fi intentions for the same observation using two synthetic owners. Test all five policies. |
+| [#22 · Design the warning cards and protection settings](https://github.com/RuoyaoYan/Hackatum2026/issues/22) | RuoyaoYan (invited) | Drive the card, countdown, five toggles and reset from injected decisions and a fake clock. |
+| [#23 · Detect scams on screen and test the five protections](https://github.com/RuoyaoYan/Hackatum2026/issues/23) | mortar3108 | Distinguish risky and benign synthetic text and prove when automatic OCR stays idle. |
 
 Assignees are the starting allocation. Confirm your own claim on the board before editing. Every lane has a branch and test that runs on Node 24 without DevEco, a phone, signing credentials or package installation. The platform owner assembles the native app. Use [#3](https://github.com/RuoyaoYan/Hackatum2026/issues/3) for the HAP, demo, judging evidence and submission checklist. The submission deadline is **Sunday, 29 November at 10:00 CET**. [Live Devpost schedule](https://hackatum26.devpost.com/details/dates)
 
