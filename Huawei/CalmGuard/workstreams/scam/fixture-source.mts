@@ -1,4 +1,5 @@
 import type { ObservationV1, Target } from '../../contract/v1.mts';
+import { analyze } from './cues.mts';
 
 type ScamObservation = Extract<ObservationV1, { feature: 'scam' }>;
 export interface FixtureScreen {
@@ -43,14 +44,14 @@ export class FixtureScanner {
       if (text.trim().length < 12) return null;
       method = 'ocr';
     }
-    // Tiny vocabulary for paired synthetic samples. Retain only coarse cue codes.
+    // Shared clause-level cue rules from cues.mts. Retain only coarse cue codes.
+    const cues = analyze(text);
     return {
       version: 1, origin: 'fixture', target: screen.target, atMs, generation: screen.generation,
       incidentId: screen.revisionId, subjectId: null, feature: 'scam',
       context: { bucketId: null, localTimeBand: 'unknown' },
-      facts: { method, urgency: /\burgent\b/i.test(text) ? 'yes' : 'no',
-        credentialRequest: /\bsend your password\b/i.test(text) ? 'yes' : 'no',
-        unusualPayment: /\bpay with gift cards\b/i.test(text) ? 'yes' : 'no', nativeWarning: 'no' },
+      facts: { method, urgency: cues.urgency, credentialRequest: cues.credentialRequest,
+        unusualPayment: cues.unusualPayment, nativeWarning: 'no' },
     };
   }
 }
