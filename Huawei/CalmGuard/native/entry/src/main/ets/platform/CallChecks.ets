@@ -178,7 +178,7 @@ class CallObservation {
     warningHost.presentDecision(this.context, decision, false, (): boolean => this.current(),
       async (choice: string): Promise<string> => {
         if (!this.current()) return 'Observation expired.';
-        if (choice === 'openCallControls') return openPhone(this.context);
+        if (choice === 'openCallControls') return openPhone(this.context, choice);
         return 'Kept the call.';
       }, (): void => this.finish());
   }

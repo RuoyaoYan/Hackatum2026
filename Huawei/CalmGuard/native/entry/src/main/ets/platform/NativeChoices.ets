@@ -1,5 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { settings } from '@kit.BasicServicesKit';
+import type { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import deviceInfo from '@ohos.deviceInfo';
 import power from '@ohos.power';
 import screenLock from '@ohos.screenLock';
@@ -7,6 +9,14 @@ import { enabled, generation } from './ProtectionState';
 
 export const HOME_GESTURE = 'Swipe up from the bottom edge to go Home. If you see a Home button, tap it.';
 export const WLAN_GUIDE = 'In Settings, choose WLAN to pick a network. You can also stay on mobile data.';
+// Manual steps for targets where CalmGuard cannot verify that Phone reached the front.
+// CalmGuard never places or ends a call for these choices; the owner decides in Phone.
+export const PHONE_CALLBACK_GUIDE = 'Open the Phone app, tap Recents, then tap the person to call back.';
+export const PHONE_CONTROLS_GUIDE = 'Your call is still on. To end it, open the Phone app and tap the red End button.';
+
+export function phoneGuide(choice: string): string {
+  return choice === 'openCallControls' ? PHONE_CONTROLS_GUIDE : PHONE_CALLBACK_GUIDE;
+}
 
 export async function openWifiSettings(context: common.UIAbilityContext): Promise<string> {
   const consent = generation('wifi');
@@ -44,14 +54,24 @@ export async function openWifiSettings(context: common.UIAbilityContext): Promis
   }
 }
 
-export async function openPhone(context: common.UIAbilityContext): Promise<string> {
+// Ask the OS for Phone. A resolved request does not prove Phone reached the front (measured on
+// Oniro: the card closed and Settings kept focus), so the result always includes the manual step.
+// Never throws; never dials a number.
+export async function openPhone(context: common.UIAbilityContext, choice: string = 'callBack'): Promise<string> {
+  const manual = phoneGuide(choice);
   try {
     await context.startAbility({ action: 'ohos.want.action.dial' });
+    return 'Phone was requested. If you do not see it: ' + manual;
   } catch {
     // The Oniro OEM Contacts package exports its Phone UI without a tel: skill.
-    await context.startAbility({ bundleName: 'com.ohos.contacts', abilityName: 'com.ohos.contacts.MainAbility' });
   }
-  return 'Requested Phone.';
+  try {
+    await context.startAbility({ bundleName: 'com.ohos.contacts', abilityName: 'com.ohos.contacts.MainAbility' });
+    return 'Phone was requested. If you do not see it: ' + manual;
+  } catch (error) {
+    hilog.warn(0x0000, 'CalmGuard', 'Phone request failed: %{public}d', (error as BusinessError).code);
+    return 'CalmGuard could not open Phone here. ' + manual;
+  }
 }
 
 export async function userChoice(context: common.UIAbilityContext, choice: string): Promise<string> {
@@ -63,7 +83,7 @@ export async function userChoice(context: common.UIAbilityContext, choice: strin
       return HOME_GESTURE;
     case 'openCallControls':
     case 'callBack':
-      return openPhone(context);
+      return openPhone(context, choice);
     case 'verifySeparately':
       return 'Use a phone number or website you already trust to check this request.';
     case 'keepCall':
