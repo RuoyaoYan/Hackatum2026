@@ -42,11 +42,33 @@ Fixes the emulator run forced, now covered by tests:
 
 Platform findings: stock Settings > Accessibility on this image lists no third-party services (only Senior mode, vision, hearing and interaction settings), so the system app enables its own service after the owner taps a button. On this laptop's AMD Ryzen 5 7530U, the emulator under Windows Hypervisor Platform reboot-loops: `foundation` dies with signal 4 (illegal instruction) even with AES, PCLMUL, ADX and SHA CPU flags added. It boots in software mode (`--accel tcg`) only with the kernel option `noapic`, because the IO-APIC timer check otherwise panics. Boot takes about four minutes and page loads about 20–30 s.
 
-## Phone
+## Integrated CalmGuard 0.2.0 on the same emulator (independent review for #20)
 
-| Check | Origin | Status |
+These runs used the platform lane's product `org.hackatum.calmguard.wifi` and its ArkWeb companion. Both were built from clean checkouts and signed with this laptop's own identity. The guest is the TCG one above with stock Settings; a local helper app enabled `CalmGuardBrowserService` through `enableAbility`. The product includes this lane's clause rules and scheduler.
+
+| Revision | Check | Result | Origin |
+| --- | --- | --- | --- |
+| 692ca86 | Install, launch, automatic reminder | 0.2.0 system app opens on **Your protections**; reminder quiet | emulator |
+| 692ca86 | Automatic urgent notice | Warning requested, then closed after about 3.8 s by the 2.5 s browser lease, before it became operable (twice) | emulator |
+| 692ca86 | Manual share, both pages | Urgent notice warns and **Verify separately** works; reminder quiet | emulator |
+| dae1fc3 | Automatic reminder | Quiet on 5 checks | emulator |
+| dae1fc3 | Automatic urgent notice | Operable at +5.70 s in 1 of 3 runs; the other two closed at +6.52 s and +6.38 s against the new 6 s preparation bound | emulator |
+| dae1fc3 | Manual share, urgent notice | Card ready, **Verify separately** shows the trusted-contact step | emulator |
+
+Details: [692ca86 review](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251037556) · [dae1fc3 review](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7252103466)
+
+## Phone (Pura 70, run by dollarviper)
+
+The phone was in the platform lane's slot, so these results come from dollarviper's run on #20 and were not repeated from this lane.
+
+| Check | Result | Origin |
 | --- | --- | --- |
-| Five pairs and missing-permission cases on target | phone | Pending: Pura 70 USB access is blocked; slot 06:00–06:20 CET requested on #1 |
-| Enabled/disabled interval comparison (latency, CPU, energy proxy, capture counts) | phone | Pending the same slot |
+| Integrated 0.2.0 at dae1fc3 on OpenHarmony 6.1.0.105 (API 23) | Installed as a system app and launched on **Your protections** | phone |
+| Manual check of both pages in the separate ArkWeb browser | Reminder: no warning signs, no card. Urgent notice: warning shown; **Verify separately** dismissed it with the page still visible | phone |
+| Five protections, simulated warning and quiet case each | All five quiet cases silent; all five warnings shown above stock Settings; family callback gave manual Phone steps and dialed nothing | phone |
+| Profile model native runner at cc455a5 | PASS 14/14 | phone |
+| Automatic browser check, missing-permission cases, enabled/disabled interval comparison | Not run on the phone before the deadline | blocked |
+
+Sources: [phone demo](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251659310) · [native runner](https://github.com/RuoyaoYan/Hackatum2026/issues/21#issuecomment-7251634635)
 
 The Wi-Fi saved-place warning needs the owner's routine: with a brand-new owner the profile model stays quiet, after three intended uses at that place it warns. The runner records both rows.
