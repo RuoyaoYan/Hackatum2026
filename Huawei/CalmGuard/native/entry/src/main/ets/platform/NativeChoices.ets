@@ -1,5 +1,31 @@
 import { common } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
+import { settings } from '@kit.BasicServicesKit';
+import deviceInfo from '@ohos.deviceInfo';
+import power from '@ohos.power';
+import screenLock from '@ohos.screenLock';
+import { enabled, generation } from './ProtectionState';
+
+export async function openWifiSettings(context: common.UIAbilityContext): Promise<string> {
+  const consent = generation('wifi');
+  if (!enabled('wifi')) return 'Wi-Fi request cancelled.';
+  try {
+    if (await settings.openNetworkManagerSettings(context)) return 'Requested Wi-Fi settings.';
+  } catch {
+    // Some images expose WLAN through the ordinary Settings ability.
+  }
+  if (!enabled('wifi') || generation('wifi') !== consent || !power.isActive() || screenLock.isLocked()) {
+    return 'Wi-Fi request cancelled.';
+  }
+  const bundle = deviceInfo.productModel === 'ADY-AL00' ? 'com.huawei.hmos.settings' : 'com.ohos.settings';
+  try {
+    await context.startAbility({ bundleName: bundle, abilityName: bundle + '.MainAbility',
+      action: 'ohos.want.action.viewData', uri: 'wifi_entry' });
+    return 'Requested the Wi-Fi page in Settings.';
+  } catch {
+    return 'Wi-Fi settings are unavailable on this device.';
+  }
+}
 
 export async function openPhone(context: common.UIAbilityContext): Promise<string> {
   try {
@@ -8,18 +34,17 @@ export async function openPhone(context: common.UIAbilityContext): Promise<strin
     // The Oniro OEM Contacts package exports its Phone UI without a tel: skill.
     await context.startAbility({ bundleName: 'com.ohos.contacts', abilityName: 'com.ohos.contacts.MainAbility' });
   }
-  return 'Opened Phone. Choose the contact or call controls there.';
+  return 'Requested Phone.';
 }
 
 export async function userChoice(context: common.UIAbilityContext, choice: string): Promise<string> {
   switch (choice) {
     case 'turnOnWifi':
     case 'useKnownWifi':
-      await context.startAbility({ action: 'action.settings.external_wifi' });
-      return 'Opened Wi-Fi settings.';
+      return openWifiSettings(context);
     case 'goHome':
       await window.minimizeAll(display.getDefaultDisplaySync().id);
-      return 'Returned to Home.';
+      return 'Home requested.';
     case 'openCallControls':
     case 'callBack':
       return openPhone(context);

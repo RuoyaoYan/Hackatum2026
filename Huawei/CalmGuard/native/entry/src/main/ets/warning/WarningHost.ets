@@ -2,10 +2,13 @@ import { abilityAccessCtrl, common } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import power from '@ohos.power';
+import screenLock from '@ohos.screenLock';
 import { DecisionV1 } from '../integrated/CalmGuardModel';
 import { WarningDecision } from '../integrated/warnings/CardCopy';
 import { generation } from '../platform/ProtectionState';
 import { markOperable } from '../platform/OwnerModel';
+import { openWifiSettings } from '../platform/NativeChoices';
 import {
   cancelWifiObservation, declineWifiVisit, forgetSavedPlace, leaveSavedPlace,
   readFixtureWifiCheck, readOwnerWifiCheck, recordWifiVisit
@@ -25,6 +28,7 @@ class WarningSession {
   shown: boolean = false;
   operable: boolean = false;
   selecting: boolean = false;
+  closingForHome: boolean = false;
   readyTimer: number = -1;
 
   constructor(id: number, fixture: boolean, context: common.UIAbilityContext) {
@@ -56,9 +60,14 @@ class WarningHost {
   private editingVisit: boolean = false;
   private readonly access = abilityAccessCtrl.createAtManager();
 
+  screenLost(): void {
+    if (this.active || this.editingVisit) this.cancel('Check closed when the screen locked or turned off.');
+  }
+
   setForeground(value: boolean): void {
     this.foreground = value;
-    if (!value && (this.editingVisit || (this.active && !this.active.floating))) {
+    if (!value && (this.editingVisit || (this.active && !this.active.floating && !this.active.onClosed &&
+        !this.active.closingForHome))) {
       this.cancel('Check cancelled when CalmGuard left the foreground.');
     }
   }
@@ -130,8 +139,13 @@ class WarningHost {
   }
 
   private granted(session: WarningSession): boolean {
-    return this.access.checkAccessTokenSync(session.context.applicationInfo.accessTokenId, FLOAT_PERMISSION)
-      === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+    try {
+      return power.isActive() && !screenLock.isLocked() &&
+        this.access.checkAccessTokenSync(session.context.applicationInfo.accessTokenId, FLOAT_PERMISSION)
+        === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+    } catch {
+      return false;
+    }
   }
 
   async check(context: common.UIAbilityContext, fixture: boolean): Promise<void> {
@@ -164,13 +178,14 @@ class WarningHost {
 
   async presentDecision(context: common.UIAbilityContext, decision: DecisionV1, fixture: boolean,
       stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>,
-      observedCallClosed?: () => void): Promise<void> {
+      observedSessionClosed?: () => void): Promise<void> {
     if (this.active || this.editingVisit) {
       status('Finish the current check first.');
       return;
     }
-    const observedCall = !!observedCallClosed && !fixture && decision.feature === 'outgoingCall';
-    if ((!this.foreground && !observedCall) || !stillEnabled()) {
+    const externalObservation = !!observedSessionClosed && !fixture &&
+      (decision.feature === 'outgoingCall' || decision.feature === 'scam');
+    if ((!this.foreground && !externalObservation) || !stillEnabled()) {
       status('Protection is off or the check left the foreground.');
       return;
     }
@@ -182,7 +197,7 @@ class WarningHost {
     session.decision = decision;
     session.stillEnabled = stillEnabled;
     session.action = onChoice;
-    session.onClosed = observedCallClosed;
+    session.onClosed = observedSessionClosed;
     this.active = session;
     try {
       await this.show(session);
@@ -219,7 +234,7 @@ class WarningHost {
     }
     session.floating = floating;
     floating.on('windowEvent', (event: window.WindowEventType) => {
-      if (this.active === session && (event === window.WindowEventType.WINDOW_HIDDEN ||
+      if (this.active === session && !session.closingForHome && (event === window.WindowEventType.WINDOW_HIDDEN ||
         event === window.WindowEventType.WINDOW_DESTROYED)) {
         this.cancel('Warning closed because its window was lost.');
       }
@@ -228,13 +243,13 @@ class WarningHost {
     const width = Math.min(Math.floor(screen.width * 0.92), Math.round(390 * screen.densityPixels));
     const height = Math.min(Math.floor(screen.height * 0.72), Math.round(376 * screen.densityPixels));
     await floating.resize(width, height);
-    await floating.moveWindowTo(Math.floor((screen.width - width) / 2), Math.floor(screen.height * 0.18));
+    await floating.moveWindowTo(Math.floor((screen.width - width) / 2), Math.floor(screen.height * 0.08));
     await floating.setWindowTouchable(true);
     await floating.setWindowFocusable(true);
     const storage = new LocalStorage();
     storage.setOrCreate('warningId', session.id);
     storage.setOrCreate('warningFixture', session.fixture);
-    storage.setOrCreate('virtualCall', !!session.onClosed);
+    storage.setOrCreate('virtualCall', !!session.onClosed && session.decision.feature === 'outgoingCall');
     storage.setOrCreate('warningDecision', session.decision);
     storage.setOrCreate('hostAcceptsInput', false);
     await floating.loadContent('pages/WarningOverlay', storage);
@@ -266,7 +281,8 @@ class WarningHost {
   }
 
   lost(id: number, decision: WarningDecision): void {
-    if (this.match(id, decision)) {
+    const session = this.match(id, decision);
+    if (session && !session.closingForHome) {
       this.cancel('Warning closed because its controls were lost.');
     }
   }
@@ -327,6 +343,18 @@ class WarningHost {
         return;
       }
       if (session.action) {
+        if (choice === 'goHome') {
+          // Destroying a focused float restores the app below it. Finish that transition before minimizing apps.
+          session.closingForHome = true;
+          session.operable = false;
+          await session.floating.destroyWindow();
+          session.floating = undefined;
+          if (this.active !== session) return;
+          if (!session.stillEnabled() || !this.granted(session)) {
+            this.cancel('Home request cancelled.');
+            return;
+          }
+        }
         const result = await session.action(choice);
         if (this.active === session) {
           this.cancel(result);
@@ -356,9 +384,10 @@ class WarningHost {
         }
       }
       // Invoke while the tap still belongs to the visible warning. The OS owns the settings change.
-      const opening = session.context.startAbility({ action: 'action.settings.external_wifi' });
-      this.cancel('Requested Wi-Fi settings.');
-      await opening;
+      const opening = openWifiSettings(session.context);
+      this.cancel('Opening Wi-Fi settings…');
+      const result = await opening;
+      if (this.sequence === id + 1 && session.stillEnabled() && !this.active) status(result);
     } catch (error) {
       if (this.active === session || (this.sequence === id + 1 && this.enabled && !this.active)) {
         this.cancel('Could not complete the choice. Platform error ' + (error as BusinessError).code + '.');

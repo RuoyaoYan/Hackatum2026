@@ -7,11 +7,15 @@ import { enabled, loadProtections } from '../platform/ProtectionState';
 import { navigationSignals } from '../platform/NavigationSignals';
 import { endCallCheck } from '../platform/CallChecks';
 import { loadOwnerModel } from '../platform/OwnerModel';
+import { startAutoBrowser, stopAutoBrowser } from '../platform/AutoBrowserCheck';
+import events from '@ohos.commonEventManager';
 
 export default class EntryAbility extends UIAbility {
   private readonly access = abilityAccessCtrl.createAtManager();
   private windowStage?: window.WindowStage;
   private startPage: string = 'pages/FeatureChecks';
+  private screenEvents?: events.CommonEventSubscriber;
+  private alive: boolean = false;
   private grantChange = (): void => {
     warningHost.checkGrant();
   };
@@ -19,6 +23,7 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want): void {
     loadProtections(this.context);
     loadOwnerModel(this.context);
+    if (enabled('scam')) startAutoBrowser(this.context);
     warningHost.setEnabled(enabled('wifi'), false);
     this.startPage = offerSharedText(want) ? 'pages/CheckText' : 'pages/FeatureChecks';
   }
@@ -32,6 +37,19 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     this.windowStage = windowStage;
+    this.alive = true;
+    events.createSubscriber({ events: [events.Support.COMMON_EVENT_SCREEN_OFF, events.Support.COMMON_EVENT_SCREEN_LOCKED] })
+      .then((subscriber: events.CommonEventSubscriber) => {
+        if (!this.alive) return;
+        this.screenEvents = subscriber;
+        events.subscribe(subscriber, (error) => {
+          if (error && error.code) return;
+          warningHost.screenLost();
+          endCallCheck();
+          clearSharedText();
+          navigationSignals.reset();
+        });
+      }).catch(() => { hilog.warn(0, 'CalmGuard', 'Screen state events unavailable.'); });
     try {
       this.access.on('selfPermissionStateChange', ['ohos.permission.SYSTEM_FLOAT_WINDOW'], this.grantChange);
     } catch {
@@ -56,6 +74,12 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
+    this.alive = false;
+    if (this.screenEvents) {
+      events.unsubscribe(this.screenEvents, () => {});
+      this.screenEvents = undefined;
+    }
+    stopAutoBrowser();
     this.windowStage = undefined;
     endCallCheck();
     clearSharedText();

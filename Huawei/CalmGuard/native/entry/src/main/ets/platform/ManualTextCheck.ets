@@ -3,7 +3,7 @@ import deviceInfo from '@ohos.deviceInfo';
 import systemDateTime from '@ohos.systemDateTime';
 import { DecisionV1, ObservationV1 } from '../integrated/CalmGuardModel';
 import { ownerDecision } from './OwnerModel';
-import { analyze, readableLetters, MIN_LETTERS } from '../integrated/ScamCues';
+import { analyzeText, readableLetters, MIN_LETTERS } from '../integrated/ScamCheck';
 import { enabled, generation } from './ProtectionState';
 
 export const TEXT_LIMIT = 4096;
@@ -65,7 +65,7 @@ export function clearSharedText(): void {
 // The shared #23 extractor passes three cue categories to the model. No matched text is retained.
 export function checkManualText(text: string): DecisionV1 | null {
   if (!enabled('scam') || text.length > TEXT_LIMIT || readableLetters(text) < MIN_LETTERS) return null;
-  const cues = analyze(text);
+  const cues = analyzeText(text);
   const observation = new ObservationV1();
   observation.feature = 'scam';
   observation.incidentId = 'text-' + (++serial);

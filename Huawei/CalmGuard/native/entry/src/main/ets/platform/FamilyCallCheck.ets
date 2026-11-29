@@ -23,7 +23,7 @@ export struct FamilyCallRecovery {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await openPhone(context);
-      this.message = 'Phone opened. Choose the person in your recent calls.';
+      this.message = 'Phone requested. Choose the person in your recent calls.';
     } catch {
       this.message = 'Open the Phone app and choose the person in your recent calls.';
     } finally {

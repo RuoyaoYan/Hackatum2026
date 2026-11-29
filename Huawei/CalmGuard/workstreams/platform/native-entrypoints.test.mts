@@ -12,6 +12,32 @@ let radio = true;
 let registration: ((error?: unknown) => void) | undefined;
 let removed = 0;
 const values = new Map<string, unknown>();
+type EventFilter = { events: string[], publisherBundleName?: string };
+type EventPayload = { event: string, parameters: Record<string, unknown> };
+const commonListeners = new Map<EventFilter, (err: unknown, payload: EventPayload) => void>();
+const sent: Array<{ event: string, options: { bundleName: string, parameters: Record<string, unknown> } }> = [];
+let locked = false;
+let activeScreen = true;
+let browserWarning: { decision: { incidentId: string, kind: string }, current: () => boolean } | undefined;
+let closedBrowser = 0;
+sdk.set('@ohos.commonEventManager', {
+  createSubscriber: async (filter: EventFilter) => filter,
+  subscribe: (sub: EventFilter, cb: (err: unknown, data: EventPayload) => void) => commonListeners.set(sub, cb),
+  unsubscribe: (sub: EventFilter) => commonListeners.delete(sub),
+  publish: (event: string, options: { bundleName: string, parameters: Record<string, unknown> }, cb: () => void) => {
+    sent.push({ event, options }); cb();
+  }
+});
+sdk.set('@ohos.screenLock', { isLocked: () => locked });
+sdk.set('@ohos.power', { isActive: () => activeScreen });
+sdk.set('warning', {
+  presentDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string }, _fixture: boolean, current: () => boolean) => {
+    browserWarning = { decision, current };
+  },
+  endIncident: (_feature: string, id: string) => {
+    if (browserWarning?.decision.incidentId === id) { closedBrowser++; browserWarning = undefined; }
+  }
+});
 const net = { netId: 100 };
 const capabilities = () => ({ bearerTypes: [bearer] });
 sdk.set('@ohos.net.connection', {
@@ -37,11 +63,12 @@ Reflect.set(globalThis, 'AppStorage', { setOrCreate: () => {} });
 const platform = new URL('../../native/entry/src/main/ets/platform/', import.meta.url);
 const moduleHooks = registerHooks({
   resolve(specifier, context, next) {
-    if (sdk.has(specifier) || specifier === '@kit.AbilityKit') return { url: 'mock:' + specifier, shortCircuit: true };
+    if (sdk.has(specifier) || ['@kit.AbilityKit', '@kit.PerformanceAnalysisKit', './NativeChoices',
+      '../warning/WarningHost'].includes(specifier)) return { url: 'mock:' + specifier, shortCircuit: true };
     if (specifier === './WifiVisits') return { url: new URL('WifiVisits.ts', platform).href, shortCircuit: true };
     if (specifier === './ProtectionState') return { url: new URL('ProtectionState.ets', platform).href, shortCircuit: true };
     if (specifier === './OwnerModel') return { url: new URL('OwnerModel.ets', platform).href, shortCircuit: true };
-    if (specifier === '../integrated/ScamCues') return { url: new URL('../scam/cues.mts', import.meta.url).href, shortCircuit: true };
+    if (specifier === '../integrated/ScamCheck') return { url: new URL('../scam/ets/ScamCheck.ets', import.meta.url).href, shortCircuit: true };
     if (specifier === '../integrated/CalmGuardModel') return {
       url: new URL('../profile/ets/CalmGuardModel.ets', import.meta.url).href, shortCircuit: true
     };
@@ -49,6 +76,11 @@ const moduleHooks = registerHooks({
   },
   load(url, context, next) {
     if (url === 'mock:@kit.AbilityKit') return { format: 'module', source: 'export const common = {}', shortCircuit: true };
+    if (url === 'mock:@kit.PerformanceAnalysisKit') return { format: 'module', source: 'export const hilog = { info() {} }', shortCircuit: true };
+    if (url === 'mock:./NativeChoices') return { format: 'module', source: 'export const userChoice = async () => ""', shortCircuit: true };
+    if (url === 'mock:../warning/WarningHost') return {
+      format: 'module', source: 'export const warningHost = globalThis.calmGuardTestSdk.get("warning")', shortCircuit: true
+    };
     if (url.startsWith('mock:')) return {
       format: 'module', source: 'export default globalThis.calmGuardTestSdk.get(' + JSON.stringify(url.slice(5)) + ')', shortCircuit: true
     };
@@ -62,6 +94,7 @@ const adapter = await import(new URL('WifiCheck.ets', platform).href);
 const manual = await import(new URL('ManualTextCheck.ets', platform).href);
 const settings = await import(new URL('ProtectionState.ets', platform).href);
 const owner = await import(new URL('OwnerModel.ets', platform).href);
+const automatic = await import(new URL('AutoBrowserCheck.ets', platform).href);
 moduleHooks.deregister();
 Reflect.deleteProperty(globalThis, 'calmGuardTestSdk');
 
@@ -212,4 +245,57 @@ test('reset, stale consent, fixtures and invalid saved aggregates never enroll o
   assert.equal(owner.giveFeedback(true), true);
   const rows = JSON.parse(values.get('aggregates_v1') as string).routines;
   assert.deepEqual(rows, [{ feature: 'scam', bucketId: null, localTimeBand: 'any', verifiedUses: 0, correction: 1 }]);
+});
+
+test('cooperative automatic checks authenticate the sender, match revisions and challenge, and expire on loss', async () => {
+  const prefix = 'org.hackatum.calmguard.auto.';
+  const peer = 'org.hackatum.calmguard.browserfixture';
+  const publish = (event: string, parameters: Record<string, unknown>, publisher = peer) => {
+    for (const [filter, cb] of commonListeners) {
+      if (filter.events.includes(event) && (!filter.publisherBundleName || filter.publisherBundleName === publisher)) {
+        cb(null, { event, parameters });
+      }
+    }
+  };
+  settings.setProtectionEnabled({}, 'scam', true);
+  owner.loadOwnerModel({});
+  owner.resetOwnerLearning();
+  await automatic.startAutoBrowser({});
+  const rev = 'a'.repeat(32);
+  publish(prefix + 'ready', { revision: rev }, 'some.other.browser');
+  locked = true;
+  publish(prefix + 'ready', { revision: rev });
+  locked = false; activeScreen = false;
+  publish(prefix + 'ready', { revision: rev });
+  assert.equal(sent.length, 0);
+  activeScreen = true;
+  publish(prefix + 'ready', { revision: rev });
+  publish(prefix + 'ready', { revision: rev });
+  assert.equal(sent.length, 1);
+  const challenge = sent[0];
+  assert.equal(challenge.options.bundleName, peer);
+  assert.deepEqual(Object.keys(challenge.options.parameters).sort(), ['challenge', 'generation', 'revision']);
+  const result = { ...challenge.options.parameters, urgency: 'yes', credentialRequest: 'yes', unusualPayment: 'no' };
+  publish(prefix + 'result', { ...result, challenge: 'bad' });
+  publish(prefix + 'result', { ...result, rawText: 'disallowed' });
+  publish(prefix + 'result', { ...result, generation: -1 });
+  publish(prefix + 'result', { ...result, revision: 'b'.repeat(32) });
+  assert.equal(browserWarning, undefined);
+  publish(prefix + 'result', result);
+  assert.equal(browserWarning?.decision.kind, 'warning');
+  assert.ok(browserWarning?.current());
+  publish(prefix + 'invalid', { revision: rev });
+  assert.equal(closedBrowser, 1);
+  publish(prefix + 'result', result);
+  assert.equal(browserWarning, undefined);
+  publish(prefix + 'ready', { revision: 'b'.repeat(32) });
+  publish(prefix + 'result', { ...result, ...sent[1].options.parameters });
+  publish('usual.event.SCREEN_LOCKED', {});
+  assert.equal(closedBrowser, 2);
+  publish(prefix + 'ready', { revision: 'c'.repeat(32) });
+  publish(prefix + 'result', { ...result, ...sent[2].options.parameters });
+  await new Promise(resolve => setTimeout(resolve, 2550));
+  assert.equal(closedBrowser, 3, 'lost browser cannot retain a warning without visible heartbeats');
+  automatic.stopAutoBrowser();
+  assert.equal(commonListeners.size, 0);
 });

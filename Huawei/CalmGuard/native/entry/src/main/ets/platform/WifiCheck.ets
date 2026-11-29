@@ -127,7 +127,7 @@ function observeDefaultNetwork(): Promise<NetworkReading> {
       listener.on('netLost', () => finish('Network lost event. ', 'unknown', radioState()));
       listener.on('netUnavailable', () => finish('Network unavailable event. ', 'unknown', radioState()));
       listener.register((error) => {
-        if (error) {
+        if (error && error.code !== 0) {
           finish('Network listener unavailable. ', 'unknown', 'unknown');
           return;
         }

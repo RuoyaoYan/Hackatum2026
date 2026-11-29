@@ -8,13 +8,14 @@ import { FamilyCallRecovery } from '../platform/FamilyCallCheck';
 import { resetWifiLearning } from '../platform/WifiCheck';
 import { clearSharedText } from '../platform/ManualTextCheck';
 import { warningHost } from '../warning/WarningHost';
+import { startAutoBrowser, stopAutoBrowser } from '../platform/AutoBrowserCheck';
 
 const titles: string[] = ['Accidental calls', 'Familiar Wi-Fi', 'Navigation help', 'Scam check', 'Family callback'];
 const descriptions: string[] = [
   'Check for an unintended outgoing call. The live lab check uses the reserved emulator number and two pocket sensors.',
   'Remember Wi-Fi visits at a place you choose and get help returning to Wi-Fi.',
   'CalmGuard can offer Home after two Back actions and a repeated page cycle within CalmGuard.',
-  'Check a message you choose for signs of a scam.',
+  'When on, check new pages automatically in the supported practice browser. You can also check text you choose to share or paste.',
   'Offer a callback after an accidental decline. Live checks require proof that you declined the selected family call.'
 ];
 const positive: string[] = ['Pocket call', 'Usual Wi-Fi visit', 'Repeated navigation', 'Suspicious request', 'Mistaken decline'];
@@ -64,11 +65,12 @@ struct FeatureChecks {
     try {
       setProtectionEnabled(this.ctx(), feature, next);
       ownerProtectionChanged(feature);
+      if (feature === 'scam' && next) startAutoBrowser(this.ctx());
       if (feature === 'wifi') warningHost.setEnabled(next);
       if (!next) {
         warningHost.disableFeature(feature);
         if (feature === 'stuck') navigationSignals.reset();
-        if (feature === 'scam') clearSharedText();
+        if (feature === 'scam') { stopAutoBrowser(); clearSharedText(); }
         if (feature === 'outgoingCall' || feature === 'familyCallback') endCallCheck(feature);
       }
       this.result = next ? 'Protection enabled.' : 'Protection disabled.';
@@ -136,6 +138,12 @@ struct FeatureChecks {
               this.control(this.selected === 1 ? 'My saved place' : 'Check message text', () => {
                 this.getUIContext().getRouter().pushUrl({ url: this.selected === 1 ? 'pages/Index' : 'pages/CheckText' })
                   .catch(() => { this.result = 'Could not open this page.'; });
+              })
+            }
+            if (this.selected === 3) {
+              this.control('Open practice browser', () => {
+                this.ctx().startAbility({ bundleName: 'org.hackatum.calmguard.browserfixture', abilityName: 'EntryAbility' })
+                  .catch(() => { this.result = 'Install the companion practice browser to try the two sample pages.'; });
               })
             }
             if (this.selected === 0 || this.selected === 4) {

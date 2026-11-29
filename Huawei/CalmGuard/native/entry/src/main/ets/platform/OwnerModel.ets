@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import preferences from '@ohos.data.preferences';
-import { CalmGuardModel, DecideOptions, DecisionV1, evaluate, FeedbackV1, ObservationV1, OwnerProfile,
+import { CalmGuardModel, COOLDOWN_MS, DecideOptions, DecisionV1, evaluate, FeedbackV1, ObservationV1, OwnerProfile,
   RoutineRow } from '../integrated/CalmGuardModel';
 import { enabled, features, generation } from './ProtectionState';
 
@@ -12,6 +12,8 @@ let db: preferences.Preferences | undefined;
 // Weak keys tie a decision to the original observation without retaining abandoned checks.
 // These observations carry categorical facts only. The host returns the exact DecisionV1 it displayed.
 let candidates = new WeakMap<DecisionV1, ObservationV1>();
+let automaticScamDecisions = new WeakSet<DecisionV1>();
+let lastOperableAutoScam = -COOLDOWN_MS;
 let shown: ObservationV1 | undefined;
 let shownDecision: DecisionV1 | undefined;
 
@@ -66,6 +68,8 @@ export function loadOwnerModel(context: common.UIAbilityContext): void {
     model = new CalmGuardModel();
   }
   candidates = new WeakMap<DecisionV1, ObservationV1>();
+  automaticScamDecisions = new WeakSet<DecisionV1>();
+  lastOperableAutoScam = -COOLDOWN_MS;
   clearShown();
   for (const feature of features) model.setEnabled(feature, enabled(feature));
 }
@@ -85,6 +89,7 @@ function persist(): boolean {
 
 export function ownerProtectionChanged(feature: string): void {
   model.setEnabled(feature, enabled(feature));
+  if (feature === 'scam') lastOperableAutoScam = -COOLDOWN_MS;
   if (shown?.feature === feature) clearShown();
 }
 
@@ -92,6 +97,8 @@ export function resetOwnerLearning(): void {
   const previous = JSON.stringify(model.profile);
   model.reset();
   candidates = new WeakMap<DecisionV1, ObservationV1>();
+  automaticScamDecisions = new WeakSet<DecisionV1>();
+  lastOperableAutoScam = -COOLDOWN_MS;
   clearShown();
   if (!persist()) {
     model.profile = decode(previous);
@@ -129,7 +136,7 @@ export function refreshWifiRoutine(o: ObservationV1, verifiedUses: number): void
   row.verifiedUses = Math.min(8, Math.max(0, verifiedUses));
 }
 
-export function ownerDecision(o: ObservationV1, revalidate: boolean = false): DecisionV1 {
+export function ownerDecision(o: ObservationV1, revalidate: boolean = false, automaticScam: boolean = false): DecisionV1 {
   if (!enabled(o.feature) || o.generation !== generation(o.feature)) {
     const quiet = new DecisionV1();
     quiet.feature = o.feature;
@@ -142,6 +149,18 @@ export function ownerDecision(o: ObservationV1, revalidate: boolean = false): De
   // Only a presented manual text warning is enrolled for feedback; it never starts an automatic check.
   const independent = o.feature === 'scam' || revalidate || o.origin !== 'native';
   const decision = independent ? evaluate(o, model.profile, OPTIONS).decision : model.decide(o, OPTIONS).decision;
+  // Manual checks must neither start nor clear the automatic browser warning cooldown.
+  if (o.feature === 'scam' && automaticScam && decision.kind === 'warning') {
+    if (o.atMs - lastOperableAutoScam < COOLDOWN_MS) {
+      decision.kind = 'quiet';
+      decision.predictedIntent = 'continue';
+      decision.choices = [];
+      decision.reasons = ['insufficientEvidence'];
+      decision.mode = 'none';
+      return decision;
+    }
+    automaticScamDecisions.add(decision);
+  }
   if (!revalidate && o.origin === 'native' && decision.kind === 'warning') candidates.set(decision, o);
   return decision;
 }
@@ -158,6 +177,7 @@ export function markOperable(decision: DecisionV1): void {
     const registered = model.decide(o, OPTIONS).decision;
     if (registered.kind !== 'warning' || registered.score !== decision.score ||
         registered.predictedIntent !== decision.predictedIntent) return;
+    if (automaticScamDecisions.has(decision)) lastOperableAutoScam = o.atMs;
   }
   shown = o;
   shownDecision = decision;

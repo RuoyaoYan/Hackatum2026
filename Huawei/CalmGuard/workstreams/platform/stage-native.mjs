@@ -24,7 +24,7 @@ for (const name of ['AppScope', 'hvigor', 'build-profile.json5', 'hvigorfile.ts'
 const integrated = join(stage, 'entry/src/main/ets/integrated');
 mkdirSync(integrated, { recursive: true });
 copyFileSync(join(calmGuard, 'workstreams/profile/ets/CalmGuardModel.ets'), join(integrated, 'CalmGuardModel.ets'));
-copyFileSync(join(calmGuard, 'workstreams/scam/cues.mts'), join(integrated, 'ScamCues.ts'));
+copyFileSync(join(calmGuard, 'workstreams/scam/ets/ScamCheck.ets'), join(integrated, 'ScamCheck.ets'));
 const cards = join(integrated, 'warnings');
 mkdirSync(cards);
 for (const name of ['WarningCard.ets', 'CardCopy.ts']) {
