@@ -39,6 +39,15 @@
           { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] },
           { "actions": ["ohos.want.action.sendData"], "uris": [{ "type": "text/plain" }] }
         ]
+      },
+      {
+        "name": "ProtectionSettingsAbility",
+        "srcEntry": "./ets/entryability/ProtectionSettingsAbility.ets",
+        "label": "$string:app_name",
+        "exported": true,
+        "icon": "$media:app_icon",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background"
       }
     ]
   }

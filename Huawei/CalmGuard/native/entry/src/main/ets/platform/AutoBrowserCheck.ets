@@ -9,12 +9,12 @@ import clock from '@ohos.systemDateTime';
 import deviceInfo from '@ohos.deviceInfo';
 import { ObservationV1 } from '../integrated/CalmGuardModel';
 import { autoBrowserEnabled, autoBrowserGeneration } from './ProtectionState';
-import { ownerDecision } from './OwnerModel';
+import { ownerDecision, refreshBrowserOwnerProfile } from './OwnerModel';
 import { SAFE_NEXT_STEP } from '../integrated/ScamCheck';
 import { warningHost } from '../warning/WarningHost';
 
 const PREFIX = 'org.hackatum.calmguard.auto.';
-const PEER = 'org.hackatum.calmguard.browserfixture';
+export const BROWSER_PEER = 'org.hackatum.calmguard.browserfixture';
 const LEASE_MS = 2500;
 let run = 0;
 let started = false;
@@ -89,7 +89,7 @@ function ready(revision: string): void {
   params['challenge'] = e.challenge;
   params['generation'] = e.generation;
   try {
-    const message: events.CommonEventPublishData = { bundleName: PEER, parameters: params };
+    const message: events.CommonEventPublishData = { bundleName: BROWSER_PEER, parameters: params };
     events.publish(PREFIX + 'challenge', message, (error: BusinessError) => {
       if (error && error.code && episode === e) { closeEpisode(); report('Browser challenge could not be delivered.'); }
     });
@@ -100,7 +100,7 @@ function ready(revision: string): void {
   }
 }
 
-function receive(data: events.CommonEventData): void {
+function receive(data: events.CommonEventData, confirmForeground: () => Promise<boolean>): void {
   if (!autoBrowserEnabled() || !started) { closeEpisode(); return; }
   const p = data.parameters as Record<string, Object>;
   if (!p || typeof p['revision'] !== 'string') return;
@@ -136,6 +136,7 @@ function receive(data: events.CommonEventData): void {
   o.atMs = clock.getUptime(clock.TimeType.STARTUP);
   o.facts['method'] = 'text';
   o.facts['nativeWarning'] = 'unknown';
+  if (!refreshBrowserOwnerProfile(e.host)) { closeEpisode(); return; }
   const decision = ownerDecision(o, false, true);
   if (decision.kind !== 'warning') {
     report('Supported browser page checked automatically. No warning.');
@@ -145,7 +146,7 @@ function receive(data: events.CommonEventData): void {
   report('Supported browser page checked automatically. Warning requested.');
   warningHost.presentBrowserDecision(e.host, decision, (): boolean => current(e),
     async (choice: string): Promise<string> => choice === 'verifySeparately' ? SAFE_NEXT_STEP : 'Warning dismissed.',
-    (): void => { if (episode === e) closeEpisode(); });
+    (): void => { if (episode === e) closeEpisode(); }, confirmForeground);
 }
 
 function release(sub: events.CommonEventSubscriber): void {
@@ -166,7 +167,8 @@ export function stopAutoBrowser(): void {
   disconnect();
 }
 
-export async function startAutoBrowser(host: common.Context): Promise<void> {
+export async function startAutoBrowser(host: common.Context, confirmForeground: () => Promise<boolean>,
+    confirmConsent: () => boolean): Promise<void> {
   if (!autoBrowserEnabled()) return;
   if (started) return;
   systemContext = host;
@@ -183,14 +185,14 @@ export async function startAutoBrowser(host: common.Context): Promise<void> {
       if ((error && error.code) || !data || data.event === 'usual.event.SCREEN_OFF' || data.event === 'usual.event.SCREEN_LOCKED') closeEpisode();
     });
     const peerFilter: events.CommonEventSubscribeInfo = { events: [PREFIX + 'ready', PREFIX + 'invalid', PREFIX + 'result',
-      PREFIX + 'visible'], publisherBundleName: PEER };
+      PREFIX + 'visible'], publisherBundleName: BROWSER_PEER };
     const peer = await events.createSubscriber(peerFilter);
     if (!started || token !== run) { release(peer); return; }
     subscriptions.push(peer);
     events.subscribe(peer, (error: BusinessError, data: events.CommonEventData) => {
       if (token !== run) return;
       if ((error && error.code) || !data) { closeEpisode(); return; }
-      receive(data);
+      if (confirmConsent()) receive(data, confirmForeground);
     });
     report('Automatic checks are listening for the supported browser.');
   } catch {

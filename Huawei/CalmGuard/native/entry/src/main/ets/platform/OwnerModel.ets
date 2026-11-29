@@ -6,6 +6,7 @@ import { autoBrowserEnabled, autoBrowserGeneration, enabled, features, generatio
 
 const OPTIONS = new DecideOptions();
 const STORE_KEY = 'aggregates_v1';
+const OWNER_STORE: preferences.Options = { name: 'calmguard_owner' };
 const bands = ['morning', 'afternoon', 'evening', 'night'];
 let model = new CalmGuardModel();
 let db: preferences.Preferences | undefined;
@@ -62,7 +63,7 @@ function clearShown(): void {
 
 export function loadOwnerModel(context: common.Context): void {
   try {
-    db = preferences.getPreferencesSync(context, { name: 'calmguard_owner' });
+    db = preferences.getPreferencesSync(context, OWNER_STORE);
     model = new CalmGuardModel(decode(db.getSync(STORE_KEY, '')));
   } catch {
     db = undefined;
@@ -72,7 +73,7 @@ export function loadOwnerModel(context: common.Context): void {
   automaticScamDecisions = new WeakSet<DecisionV1>();
   lastOperableAutoScam = -COOLDOWN_MS;
   clearShown();
-  for (const feature of features) model.setEnabled(feature, enabled(feature) || (feature === 'scam' && autoBrowserEnabled()));
+  for (const feature of features) model.setEnabled(feature, enabled(feature));
 }
 
 export function initializeOwner(context: common.Context): void {
@@ -80,6 +81,17 @@ export function initializeOwner(context: common.Context): void {
   loadProtections(context);
   loadOwnerModel(context);
   ownerInitialized = true;
+}
+
+export function refreshBrowserOwnerProfile(context: common.Context): boolean {
+  try {
+    preferences.removePreferencesFromCacheSync(context, OWNER_STORE);
+    db = preferences.getPreferencesSync(context, OWNER_STORE);
+    model.profile = decode(db.getSync(STORE_KEY, ''));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function persist(): boolean {
@@ -96,7 +108,7 @@ function persist(): boolean {
 }
 
 export function ownerProtectionChanged(feature: string, systemChange: boolean = false): void {
-  model.setEnabled(feature, enabled(feature) || (feature === 'scam' && autoBrowserEnabled()));
+  model.setEnabled(feature, enabled(feature));
   if (systemChange) lastOperableAutoScam = -COOLDOWN_MS;
   if (shown?.feature === feature && shownDecision && automaticScamDecisions.has(shownDecision) === systemChange) clearShown();
 }

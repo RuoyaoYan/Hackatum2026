@@ -1,3 +1,6 @@
 {
-  "accessibilityCapabilities": []
+  "accessibilityCapabilities": ["retrieve"],
+  "accessibilityAbilityTypes": ["generic"],
+  "accessibilityCapabilityRationale": "Confirm that the CalmGuard practice browser is in front before showing an automatic warning.",
+  "settingsAbility": "ProtectionSettingsAbility"
 }

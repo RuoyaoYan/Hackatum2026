@@ -31,6 +31,12 @@ In a separate emulator test, a private operator requested the same service with 
 
 For the two #23 payment pages, a desktop Chromium render supplied actual visible text to the integrated ArkTS extractor and model under Node 24. The 491-character reminder produced zero risk categories and stayed quiet. The 487-character urgent notice produced urgency, a credential request and an unusual payment request, and the model warned with `multipleScamCues`. Each settled page produced one read and zero OCR captures. Repeating the same revision produced zero additional reads. This host run covers the page content and model. Earlier Oniro ArkWeb runs stopped in browser startup before rendering either page.
 
+The same rendered passages were whitespace-normalized and sent as explicit `text/plain` Wants to 8eb4d8d on the original Oniro guest. Both appeared on the manual check screen, with zero warnings before the check. After one tap on **Check this text**, the reminder stayed quiet. The urgent passage raised a native warning with **Verify separately** and **Dismiss**. **Verify separately** closed it. The test verified the payload hashes on the sender. The guest UI exposed only part of the received passage. [Team result](https://github.com/RuoyaoYan/Hackatum2026/issues/1#issuecomment-7250078770)
+
+### Development image with CalmGuard in Senior mode
+
+The Settings patch was built for the image's API 26 stock Settings fork. The CalmGuard HAP uses Full SDK 6.0.0.47 (API 20). On a separate Oniro 7.0.0.39 development guest with the signed Settings update, **Settings → Accessibility → Senior mode** displayed **CalmGuard protection settings** and **Enable automatic browser checks**. The system confirmation connected the signed service. Turning **Scam warnings** off and back on took effect in the same service process. Disabling the service from Settings disconnected it, and opening the risky practice page with the service disabled stayed quiet. On source 5f9e28d the enabled native practice-page trial still lacked a fresh benign result. The stock image and USB Pura have no verified equivalent Settings entry. [Settings patch and build](../CalmGuard/workstreams/platform/oniro-settings/README.md)
+
 ## Starter environment
 
 | Check | Oniro OEM emulator | Huawei Pura 70 |

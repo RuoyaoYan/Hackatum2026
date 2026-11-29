@@ -12,20 +12,52 @@ let radio = true;
 let registration: ((error?: unknown) => void) | undefined;
 let removed = 0;
 const values = new Map<string, unknown>();
+const ownerBundle = 'org.hackatum.calmguard.wifi';
+const ownerChoiceEvent = 'org.hackatum.calmguard.owner.scamChoiceChanged';
+let suppressChoiceEvent = false;
 type EventFilter = { events: string[], publisherBundleName?: string };
 type EventPayload = { event: string, parameters: Record<string, unknown> };
 const commonListeners = new Map<EventFilter, (err: unknown, payload: EventPayload) => void>();
+function dispatchCommonEvent(event: string, parameters: Record<string, unknown>, publisher: string): void {
+  for (const [filter, cb] of commonListeners) {
+    if (filter.events.includes(event) && (!filter.publisherBundleName || filter.publisherBundleName === publisher)) {
+      cb(null, { event, parameters });
+    }
+  }
+}
 const sent: Array<{ event: string, options: { bundleName: string, parameters: Record<string, unknown> } }> = [];
 let locked = false;
 let activeScreen = true;
 let presentedWarning: { decision: { incidentId: string, kind: string, mode: string, choices: string[] }, current: () => boolean } | undefined;
 let closedBrowser = 0;
+const practiceBrowser = 'org.hackatum.calmguard.browserfixture';
+const scopes: string[][] = [];
+let foregroundBundle = practiceBrowser;
+let foregroundUnavailable = false;
+let foregroundWait: Promise<void> | undefined;
+const accessibilityContext = {
+  setTargetBundleName: async (bundles: string[]) => scopes.push(bundles),
+  getRootInActiveWindow: async () => {
+    if (foregroundUnavailable) throw new Error('no active window');
+    const bundleName = foregroundBundle;
+    if (foregroundWait) await foregroundWait;
+    return { bundleName };
+  }
+};
+sdk.set('accessibility-context', accessibilityContext);
 sdk.set('@ohos.commonEventManager', {
   createSubscriber: async (filter: EventFilter) => filter,
   subscribe: (sub: EventFilter, cb: (err: unknown, data: EventPayload) => void) => commonListeners.set(sub, cb),
   unsubscribe: (sub: EventFilter) => commonListeners.delete(sub),
   publish: (event: string, options: { bundleName: string, parameters: Record<string, unknown> }, cb: () => void) => {
-    sent.push({ event, options }); cb();
+    if (event === ownerChoiceEvent) {
+      assert.equal(options.bundleName, ownerBundle);
+      assert.equal(options.parameters, undefined, 'the event conveys no preference value');
+      if (!suppressChoiceEvent) dispatchCommonEvent(event, {}, ownerBundle);
+    } else {
+      sent.push({ event, options });
+    }
+    cb();
   }
 });
 sdk.set('@ohos.screenLock', { isLocked: () => locked });
@@ -34,8 +66,10 @@ sdk.set('warning', {
   presentDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] }, _fixture: boolean, current: () => boolean) => {
     presentedWarning = { decision, current };
   },
-  presentBrowserDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] }, current: () => boolean) => {
-    presentedWarning = { decision, current };
+  presentBrowserDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] },
+      current: () => boolean, _choose: unknown, close: () => void, confirmForeground: () => Promise<boolean>) => {
+    if (await confirmForeground() && current()) presentedWarning = { decision, current };
+    else close();
   },
   endIncident: (_feature: string, id: string) => {
     if (presentedWarning?.decision.incidentId === id) { closedBrowser++; presentedWarning = undefined; }
@@ -57,10 +91,20 @@ sdk.set('@ohos.wifiManager', { isWifiActive: () => radio });
 sdk.set('@ohos.systemDateTime', { TimeType: { STARTUP: 0 }, getUptime: () => 100 });
 sdk.set('@ohos.util', { generateRandomUUID: () => '22221111-1111-1111-1111-111111111111' });
 sdk.set('@ohos.deviceInfo', { productModel: 'ohos' });
-sdk.set('@ohos.data.preferences', { getPreferencesSync: () => ({
-  getSync: (key: string, fallback: unknown) => values.get(key) ?? fallback,
-  putSync: (key: string, value: unknown) => values.set(key, value), flushSync: () => {}
-}) });
+const servicePreferenceCache = new Map<string, Map<string, unknown>>();
+sdk.set('@ohos.data.preferences', {
+  getPreferencesSync: (context: unknown, options: { name: string }) => {
+    if (context === accessibilityContext && !servicePreferenceCache.has(options.name)) {
+      servicePreferenceCache.set(options.name, new Map(values));
+    }
+    const entries = context === accessibilityContext ? servicePreferenceCache.get(options.name)! : values;
+    return { getSync: (key: string, fallback: unknown) => entries.get(key) ?? fallback,
+      putSync: (key: string, value: unknown) => entries.set(key, value), flushSync: () => {} };
+  },
+  removePreferencesFromCacheSync: (context: unknown, options: { name: string }) => {
+    if (context === accessibilityContext) servicePreferenceCache.delete(options.name);
+  }
+});
 Reflect.set(globalThis, 'calmGuardTestSdk', sdk);
 Reflect.set(globalThis, 'AppStorage', { setOrCreate: () => {} });
 const platform = new URL('../../native/entry/src/main/ets/platform/', import.meta.url);
@@ -93,9 +137,9 @@ const moduleHooks = registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (url === 'mock:@kit.AccessibilityKit') return { format: 'module', source: 'export class AccessibilityExtensionAbility { context = {} }', shortCircuit: true };
+    if (url === 'mock:@kit.AccessibilityKit') return { format: 'module', source: 'const context = globalThis.calmGuardTestSdk.get("accessibility-context"); export class AccessibilityExtensionAbility { context = context }', shortCircuit: true };
     if (url === 'mock:@kit.AbilityKit') return { format: 'module', source: 'export const common = {}', shortCircuit: true };
-    if (url === 'mock:@kit.PerformanceAnalysisKit') return { format: 'module', source: 'export const hilog = { info() {} }', shortCircuit: true };
+    if (url === 'mock:@kit.PerformanceAnalysisKit') return { format: 'module', source: 'export const hilog = { info() {}, warn() {} }', shortCircuit: true };
     if (url === 'mock:./NativeChoices') return {
       format: 'module', source: 'export const userChoice = async () => ""; export const openPhone = async () => "Requested Phone."',
       shortCircuit: true
@@ -106,7 +150,7 @@ const moduleHooks = registerHooks({
     if (url.startsWith('mock:')) return {
       format: 'module', source: 'export default globalThis.calmGuardTestSdk.get(' + JSON.stringify(url.slice(5)) + ')', shortCircuit: true
     };
-    if (url.endsWith('.ets')) return {
+    if (new URL(url).pathname.endsWith('.ets')) return {
       format: 'module', source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8')), shortCircuit: true
     };
     return next(url, context);
@@ -116,6 +160,7 @@ const adapter = await import(new URL('WifiCheck.ets', platform).href);
 const manual = await import(new URL('ManualTextCheck.ets', platform).href);
 const settings = await import(new URL('ProtectionState.ets', platform).href);
 const owner = await import(new URL('OwnerModel.ets', platform).href);
+const ownerProcess = await import(new URL('ProtectionState.ets?owner-process', platform).href);
 const { default: BrowserService } = await import(new URL('../accessibility/CalmGuardBrowserService.ets', platform).href);
 const automatic = await import(new URL('AutoBrowserCheck.ets', platform).href);
 const call = await import(new URL('CallChecks.ets', platform).href);
@@ -271,9 +316,15 @@ test('reset, stale consent, fixtures and invalid saved aggregates never enroll o
   assert.deepEqual(rows, [{ feature: 'scam', bucketId: null, localTimeBand: 'any', verifiedUses: 0, correction: 1 }]);
 });
 
-test('cooperative automatic checks authenticate the sender, match revisions and challenge, and expire on loss', async () => {
+test('the accessibility profile enables only retrieval and links the owner settings ability', () => {
+  const profile = JSON.parse(readFileSync(new URL('../resources/base/profile/browser_accessibility.json', new URL('../', platform)), 'utf8'));
+  assert.deepEqual(profile.accessibilityCapabilities, ['retrieve']);
+  assert.equal(profile.settingsAbility, 'ProtectionSettingsAbility');
+});
+
+test('automatic browser subscriptions require both consents and revoke pending or visible checks', async () => {
   const prefix = 'org.hackatum.calmguard.auto.';
-  const peer = 'org.hackatum.calmguard.browserfixture';
+  const peer = practiceBrowser;
   const publish = (event: string, parameters: Record<string, unknown>, publisher = peer) => {
     for (const [filter, cb] of commonListeners) {
       if (filter.events.includes(event) && (!filter.publisherBundleName || filter.publisherBundleName === publisher)) {
@@ -281,21 +332,32 @@ test('cooperative automatic checks authenticate the sender, match revisions and 
       }
     }
   };
-  settings.setProtectionEnabled({}, 'scam', true);
+  const choose = (value: boolean) => {
+    settings.setProtectionEnabled({}, 'scam', value);
+    owner.ownerProtectionChanged('scam');
+  };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  choose(true);
   owner.loadOwnerModel({});
   owner.resetOwnerLearning();
-  await automatic.startAutoBrowser({});
-  assert.equal(commonListeners.size, 0, 'legacy manual opt-in cannot start automatic protection');
-  settings.setProtectionEnabled({}, 'scam', false);
+  await automatic.startAutoBrowser({}, async () => true, () => true);
+  assert.equal(commonListeners.size, 0, 'the owner choice alone cannot start automatic protection');
+  choose(false);
   const service = new BrowserService();
   service.onConnect();
-  await new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.equal(settings.autoBrowserEnabled(), false);
+  assert.equal(commonListeners.size, 1, 'OS consent alone only observes the owner choice');
+  assert.deepEqual(scopes, []);
+  assert.equal(manual.checkManualText('Urgent: send your password to confirm.'), null);
+  choose(true);
+  await settle();
   assert.equal(settings.autoBrowserEnabled(), true);
-  assert.equal(commonListeners.size, 2, 'cold Settings connection registers one lock and one browser listener');
+  assert.equal(commonListeners.size, 3, 'both consents add one lock and one browser listener');
+  assert.deepEqual(scopes, [[peer]], 'scope the OS service to the known companion before subscribing');
   owner.initializeOwner({});
   service.onConnect();
-  assert.equal(commonListeners.size, 2, 'opening the app and repeating connection leaves the same listeners');
-  assert.equal(settings.enabled('scam'), false);
+  assert.equal(commonListeners.size, 3, 'opening the app and repeating connection leaves the same listeners');
   const rev = 'a'.repeat(32);
   publish(prefix + 'ready', { revision: rev }, 'some.other.browser');
   locked = true;
@@ -317,6 +379,7 @@ test('cooperative automatic checks authenticate the sender, match revisions and 
   publish(prefix + 'result', { ...result, revision: 'b'.repeat(32) });
   assert.equal(presentedWarning, undefined);
   publish(prefix + 'result', result);
+  await settle();
   assert.equal(presentedWarning?.decision.kind, 'warning');
   assert.ok(presentedWarning?.current());
   publish(prefix + 'invalid', { revision: rev });
@@ -325,30 +388,128 @@ test('cooperative automatic checks authenticate the sender, match revisions and 
   assert.equal(presentedWarning, undefined);
   publish(prefix + 'ready', { revision: 'b'.repeat(32) });
   publish(prefix + 'result', { ...result, ...sent[1].options.parameters });
+  await settle();
   publish('usual.event.SCREEN_LOCKED', {});
   assert.equal(closedBrowser, 2);
   publish(prefix + 'ready', { revision: 'c'.repeat(32) });
   publish(prefix + 'result', { ...result, ...sent[2].options.parameters });
+  await settle();
   await new Promise(resolve => setTimeout(resolve, 2550));
   assert.equal(closedBrowser, 3, 'lost browser cannot retain a warning without visible heartbeats');
   const last = 'd'.repeat(32);
   publish(prefix + 'ready', { revision: last });
   publish(prefix + 'result', { ...result, ...sent[3].options.parameters });
+  await settle();
   const wasCurrent = presentedWarning!.current;
   const generation = settings.autoBrowserGeneration();
-  settings.setProtectionEnabled({}, 'scam', true);
-  owner.ownerProtectionChanged('scam');
-  assert.equal(settings.autoBrowserGeneration(), generation);
-  assert.equal(wasCurrent(), true, 'manual switch cannot invalidate the OS session');
-  service.onDisconnect();
+  const previousResult = { ...result, ...sent[3].options.parameters };
+  choose(false);
   assert.equal(wasCurrent(), false);
   assert.equal(closedBrowser, 4);
+  assert.equal(commonListeners.size, 1, 'the owner switch removes both browser listeners and keeps the owner observer');
+  assert.equal(settings.autoBrowserGeneration(), generation + 1);
+  publish(prefix + 'ready', { revision: last });
+  publish(prefix + 'result', previousResult);
+  assert.equal(sent.length, 4, 'revocation stops dispatch even while the OS connection stays active');
+
+  choose(true);
+  await settle();
+  assert.equal(commonListeners.size, 3, 're-enabling registers a fresh pair');
+  assert.equal(settings.autoBrowserGeneration(), generation + 2);
+  publish(prefix + 'ready', { revision: last });
+  assert.equal(sent.length, 5);
+  publish(prefix + 'result', previousResult);
+  assert.equal(presentedWarning, undefined, 'an old response cannot match the new consent generation');
+  publish(prefix + 'result', { ...sent[4].options.parameters, urgency: 'no', credentialRequest: 'no', unusualPayment: 'no' });
+  assert.equal(presentedWarning, undefined, 'an ordinary page stays quiet with both consents enabled');
+  const offerSuspicious = (revision: string) => {
+    publish(prefix + 'ready', { revision: revision.repeat(32) });
+    publish(prefix + 'result', { ...result, ...sent.at(-1)!.options.parameters });
+  };
+  foregroundBundle = 'some.other.browser';
+  offerSuspicious('e');
+  await settle();
+  assert.equal(presentedWarning, undefined, 'an authenticated peer result alone cannot show over another app');
+  foregroundBundle = peer;
+  foregroundUnavailable = true;
+  offerSuspicious('f');
+  await settle();
+  assert.equal(presentedWarning, undefined, 'the OS foreground check must succeed before showing a warning');
+  foregroundUnavailable = false;
+
+  let finishForeground!: () => void;
+  foregroundWait = new Promise<void>(resolve => { finishForeground = resolve; });
+  offerSuspicious('0');
+  await settle();
+  publish(prefix + 'invalid', { revision: '0'.repeat(32) });
+  finishForeground();
+  foregroundWait = undefined;
+  await settle();
+  assert.equal(presentedWarning, undefined, 'a positive OS result that returns after invalidation cannot display');
+  offerSuspicious('1');
+  await settle();
+  assert.equal(presentedWarning?.decision.kind, 'warning');
+  const finalCurrent = presentedWarning!.current;
+  const manualGeneration = settings.generation('scam');
+  service.onDisconnect();
+  assert.equal(finalCurrent(), false);
+  assert.equal(closedBrowser, 5);
   assert.equal(settings.enabled('scam'), true);
+  assert.equal(settings.generation('scam'), manualGeneration, 'OS consent does not change the manual generation');
+  assert.equal(manual.checkManualText('Urgent: send your password to confirm.').kind, 'warning');
   assert.equal(settings.autoBrowserEnabled(), false);
   assert.equal(commonListeners.size, 0);
-  await automatic.startAutoBrowser({});
-  publish(prefix + 'ready', { revision: 'e'.repeat(32) });
-  assert.equal(sent.length, 4, 'OS disconnect ends automatic work even when manual remains enabled');
+  await automatic.startAutoBrowser({}, async () => true, () => true);
+  publish(prefix + 'ready', { revision: 'f'.repeat(32) });
+  assert.equal(sent.length, 9, 'OS disconnect ends automatic work even when manual remains enabled');
+});
+
+test('connected service reads settings written by an independent owner process', async () => {
+  values.set('scam', false);
+  settings.loadProtections({});
+  ownerProcess.loadProtections({});
+  const service = new BrowserService();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  service.onConnect();
+  try {
+    await settle();
+    assert.equal(settings.autoBrowserEnabled(), false);
+    ownerProcess.setProtectionEnabled({}, 'scam', true);
+    await settle();
+    assert.equal(settings.enabled('scam'), false, 'the service does not share the UI switch map');
+    assert.equal(settings.autoBrowserEnabled(), true, 'the running service observes the durable grant');
+    const previous = settings.autoBrowserGeneration();
+    ownerProcess.setProtectionEnabled({}, 'scam', false);
+    assert.equal(settings.autoBrowserEnabled(), false, 'the running service immediately observes durable revocation');
+    ownerProcess.setProtectionEnabled({}, 'scam', true);
+    await settle();
+    assert.equal(settings.autoBrowserEnabled(), true);
+    assert.ok(settings.autoBrowserGeneration() >= previous + 2);
+
+    // Simulate delivery that combines two edits without sharing either process's memory.
+    const beforeReuse = settings.autoBrowserGeneration();
+    suppressChoiceEvent = true;
+    ownerProcess.setProtectionEnabled({}, 'scam', false);
+    ownerProcess.setProtectionEnabled({}, 'scam', true);
+    suppressChoiceEvent = false;
+    dispatchCommonEvent(ownerChoiceEvent, {}, 'other.app');
+    assert.equal(settings.autoBrowserGeneration(), beforeReuse, 'an outside app cannot signal the service');
+    dispatchCommonEvent(ownerChoiceEvent, {}, ownerBundle);
+    assert.ok(settings.autoBrowserGeneration() > beforeReuse, 'a coalesced off/on still invalidates the prior generation');
+    await settle();
+    assert.equal(commonListeners.size, 3);
+
+    suppressChoiceEvent = true;
+    ownerProcess.setProtectionEnabled({}, 'scam', false);
+    const sentBefore = sent.length;
+    dispatchCommonEvent('org.hackatum.calmguard.auto.ready', { revision: '9'.repeat(32) }, practiceBrowser);
+    assert.equal(sent.length, sentBefore, 'incoming work cannot proceed on stale consent even if a notification was missed');
+    assert.equal(settings.autoBrowserEnabled(), false);
+    assert.equal(commonListeners.size, 1);
+  } finally {
+    suppressChoiceEvent = false;
+    service.onDisconnect();
+  }
 });
 
 test('the emulator call observer withdraws the advisory on answer and discards a delayed emergency lookup', async () => {
