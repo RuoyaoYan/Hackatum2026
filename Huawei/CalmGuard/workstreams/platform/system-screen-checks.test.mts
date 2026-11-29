@@ -42,6 +42,7 @@ const hooks = registerHooks({
   }
 });
 let locked=false, awake=true, uptime=10000;
+sdk.set('@ohos.deviceInfo',{productModel:'ohos'});
 sdk.set('@ohos.power',{isActive:()=>awake});
 sdk.set('@ohos.screenLock',{isLocked:()=>locked});
 sdk.set('@ohos.systemDateTime',{TimeType:{STARTUP:0},getUptime:()=>uptime});
@@ -109,7 +110,8 @@ test('foreign and protected inputs cannot add a payment cue to an ordinary brows
   const {h,fire,advance}=harness(t);
   h.nodes=[{bundleName:browser,text:routine}, {bundleName:'other.app',text:urgent},
     {bundleName:browser,isPassword:true,text:urgent}, {bundleName:browser,editable:true,text:urgent},
-    {bundleName:browser,isVisible:false,description:urgent}];
+    {bundleName:browser,isVisible:false,description:urgent}, {text:urgent},
+    {bundleName:browser,contents:[urgent]}];
   fire(types.TYPE_PAGE_OPEN);await advance();assert.equal(h.cards.length,0);
   assert.equal(h.observations[0].facts.urgency,'no');
   const reads=h.reads.length;
@@ -185,4 +187,16 @@ test('a native Home choice from the current Settings episode starts the normal H
   assert.equal(h.cards.length,1);
   await h.cards[0].choice('goHome');
   assert.deepEqual(h.starts,[{action:'ohos.want.action.home',entities:['entity.system.home']}]);
+});
+
+test('an idle visible stock-browser advisory has a bounded life and expires its exact incident',async t=>{
+  const {h,fire,advance}=harness(t);
+  h.nodes=[{bundleName:browser,text:urgent}];
+  fire(types.TYPE_PAGE_OPEN);await advance();
+  assert.equal(h.cards.length,1);
+  const shown=h.cards[0];
+  assert.ok(shown.current());
+  await advance(30001);
+  assert.equal(shown.current(),false);
+  assert.deepEqual(h.closes,[['scam',shown.decision.incidentId,shown.decision.generation]]);
 });
