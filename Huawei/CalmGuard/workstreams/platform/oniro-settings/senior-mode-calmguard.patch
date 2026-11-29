@@ -251,15 +251,15 @@ new file mode 100644
 +    },
 +    {
 +      "name": "calmguard_browser_enable",
-+      "value": "Enable automatic browser checks"
++      "value": "Enable background protections"
 +    },
 +    {
 +      "name": "calmguard_browser_disable",
-+      "value": "Disable automatic browser checks"
++      "value": "Disable background protections"
 +    },
 +    {
 +      "name": "calmguard_browser_consent",
-+      "value": "Oniro gives CalmGuard permission to read the screen. CalmGuard uses this permission only to confirm the demo browser is in front. The demo browser checks page text on your device and sends CalmGuard only risk indicators."
++      "value": "CalmGuard runs the protections you choose in Settings while you use your phone. When enabled, it checks supported browser pages on this device and looks for repeated navigation, familiar Wi-Fi and eligible calls. You can turn each protection off at any time."
 +    },
 +    {
 +      "name": "calmguard_cancel",
