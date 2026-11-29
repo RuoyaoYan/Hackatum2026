@@ -127,7 +127,7 @@ test('ets/native-cases.json holds the current expected decisions for native test
   const text = JSON.stringify({ version: 1, note: 'Synthetic. Aggregates and categorical facts only.', perProtection, twoOwners }, null, 2) + '\n';
   const path = new URL('./ets/native-cases.json', import.meta.url);
   if (process.env.UPDATE_NATIVE_CASES) write(path, text);
-  assert.equal(read(path, 'utf8'), text);
+  assert.equal(read(path, 'utf8').replace(/\r\n/g, '\n'), text);
   const parsed = JSON.parse(text);
   for (const c of [...parsed.perProtection, ...parsed.twoOwners]) {
     assert.deepEqual(pick(new ets.CalmGuardModel(c.profile).decide(c.observation)), c.expected, c.name ?? c.owner);

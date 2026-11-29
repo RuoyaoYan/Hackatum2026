@@ -16,6 +16,7 @@ export const fixtureRegex: CueExtractor = {
 // Baseline 2: sentence-level lexicon with ask-verb context and negation guards. No model, microseconds.
 const fold = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 const NEGATION = /\b(never|not|do not|don't|niemals|nie|nicht)\b/;
+const URGENT_MENTION = /\b(for|in|with)\s+urgent\s+(questions?|matters?|enquir(y|ies)|inquir(y|ies)|cases?|help|support)\b|\bin\s+dringenden\s+faellen\b/;
 const STRONG_URGENCY = /\b(urgent|urgently|right now|act now|at once|last warning|final warning|dringend|umgehend|unverzueglich|sofort)\b|\bimmediately\b(?! after)/;
 const DEADLINE = /\bwithin \d+ ?(hours?|minutes?)\b|\bin \d+ ?(hours?|minutes?)\b|\binnerhalb von \d+\b|\bends today\b|\bjetzt\b|\b(need|pay|send|transfer|confirm|call|do it|enter|update|install|bestaetige\w*|senden)\b[^.!?]{0,60}\b(today|now)\b/;
 const ASK_VERB = '(send|enter|re-enter|provide|confirm|verify|update|give|share|read out|tell|bestaetige\\w*|senden|geben|uebermittle\\w*|eingeben)';
@@ -24,7 +25,8 @@ const CREDENTIAL = new RegExp(`\\b${ASK_VERB}\\b[^.!?]{0,60}\\b${CREDENTIAL_OBJE
 const PAY_VERB = /\b(pay|buy|send|purchase now|kaufe\w*|zahle\w*|kaufen|schick\w*)\b/;
 const ODD_METHOD = /\b(gift ?cards?|itunes cards?|geschenkkarten?|bitcoin|crypto(currency)?|wire transfer|western union)\b/;
 const NEW_ACCOUNT = /\b(transfer|send|wire)\b[^.!?]{0,30}\b(euro|eur|dollars?|usd)\b[^.!?]{0,30}\b(new|unknown|this) account\b/;
-const FEE = /\b(pay|zahle\w*)\b[^.!?]{0,40}\b(fee|gebuehr)\b/;
+const REMINDER_FEE = /\bavoid\s+(a\s+)?(late|reminder)\s+fee\b|\bmahngebuehr(en)?\s+zu\s+vermeiden\b/;
+const FEE = /\b(pay|zahle\w*)\b[^.!?]{0,40}\b((customs|delivery|shipping|release|processing|unlock)\s+fee|fee|(zoll|versand|liefer)?gebuehr(en)?)\b/;
 
 export const lexicon: CueExtractor = {
   name: 'lexicon',
@@ -32,9 +34,9 @@ export const lexicon: CueExtractor = {
     const sentences = fold(text).split(/(?<=[.!?])\s+/);
     const any = (test: (s: string) => boolean) => sentences.some(test);
     return {
-      urgency: any(s => STRONG_URGENCY.test(s) || DEADLINE.test(s)),
+      urgency: any(s => (STRONG_URGENCY.test(s) || DEADLINE.test(s)) && !URGENT_MENTION.test(s)),
       credentialRequest: any(s => CREDENTIAL.test(s) && !NEGATION.test(s)),
-      unusualPayment: any(s => !NEGATION.test(s) && ((PAY_VERB.test(s) && ODD_METHOD.test(s)) || NEW_ACCOUNT.test(s) || FEE.test(s))),
+      unusualPayment: any(s => !NEGATION.test(s) && ((PAY_VERB.test(s) && ODD_METHOD.test(s)) || NEW_ACCOUNT.test(s) || (FEE.test(s) && !REMINDER_FEE.test(s)))),
     };
   },
 };

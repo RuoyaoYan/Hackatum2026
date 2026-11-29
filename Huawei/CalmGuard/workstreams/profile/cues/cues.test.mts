@@ -40,7 +40,8 @@ test('lexicon beats the kickoff regex and never warns on a benign lookalike, in 
 
 test('warning-about-scams text and mention-only text carry no cue', () => {
   for (const text of ['Never share your password or PIN with anyone.', 'We will never ask you to pay with gift cards.',
-    'Your verification code is 111111. Do not share this code.', 'Immediately after you sign in you see your balance.']) {
+    'Your verification code is 111111. Do not share this code.', 'Immediately after you sign in you see your balance.',
+    'For urgent questions, call customer service. Please pay by 5 December to avoid a reminder fee.']) {
     assert.deepEqual(lexicon.extract(text), { urgency: false, credentialRequest: false, unusualPayment: false }, text);
   }
 });

@@ -235,3 +235,105 @@ test('replay is deterministic, and reports priors vs learned decisions', () => {
 test('history replay refuses to answer a warning the model would not have shown', () => {
   assert.throws(() => replayHistory([{ kind: 'answered', observation: fixtures.reading.observation, predictedCorrectly: false }]), /did not warn/);
 });
+
+test('hard evidence gates cannot be bypassed even by maximum positive feedback (+2)', () => {
+  const maxBoost = (feature: ObservationV1['feature']) => new CalmGuardModel({
+    routines: [{ feature, bucketId: feature === 'wifi' ? HOME : null, localTimeBand: feature === 'wifi' ? 'morning' : 'any', verifiedUses: 4, correction: CORRECTION_LIMIT }],
+  });
+  // Outgoing call: unusualAction alone (without pocketEvidence) never warns.
+  const noPocket = observe(fixtures.pocketCall.observation as never, 'hg-call', 1, { pocketEvidence: 'no', unusualAction: 'yes' } as never) as ObservationV1;
+  assert.equal(maxBoost('outgoingCall').decide(noPocket).decision.kind, 'quiet');
+  // Stuck: one navigation signal alone never warns, and madeProgress overrides all three signals.
+  const oneStuck = observe(fixtures.navigationLoop.observation as never, 'hg-stuck1', 1, { repeatedBack: 'yes', screenCycle: 'no', retryWithoutProgress: 'no' } as never) as ObservationV1;
+  assert.equal(maxBoost('stuck').decide(oneStuck).decision.kind, 'quiet');
+  const progressing = observe(fixtures.navigationLoop.observation as never, 'hg-stuck2', 1, { repeatedBack: 'yes', screenCycle: 'yes', retryWithoutProgress: 'yes', madeProgress: 'yes' } as never) as ObservationV1;
+  assert.equal(maxBoost('stuck').decide(progressing).decision.kind, 'quiet');
+  // Scam: single cue never warns, and nativeWarning overrides all three cues.
+  const oneScam = observe(fixtures.scamRequest.observation as never, 'hg-scam1', 1, { urgency: 'no', credentialRequest: 'yes', unusualPayment: 'no' } as never) as ObservationV1;
+  assert.equal(maxBoost('scam').decide(oneScam).decision.kind, 'quiet');
+  const nativeScam = observe(fixtures.scamRequest.observation as never, 'hg-scam2', 1, { urgency: 'yes', credentialRequest: 'yes', unusualPayment: 'yes', nativeWarning: 'yes' } as never) as ObservationV1;
+  assert.deepEqual([maxBoost('scam').decide(nativeScam).decision.kind, maxBoost('scam').decide(nativeScam).decision.reasons[0]], ['quiet', 'nativeHandled']);
+  // Family callback: localReject + unusualAction without mistouch stays quiet despite prior score 4.
+  const noMistouch = observe(fixtures.familyDecline.observation as never, 'hg-fam', 1, { mistouch: 'no', unusualAction: 'yes' } as never) as ObservationV1;
+  assert.equal(maxBoost('familyCallback').decide(noMistouch).decision.kind, 'quiet');
+  // Wi-Fi: when Wi-Fi is already on, savedPlaceMatch without freshKnownNetwork stays quiet even with strong routine + boost.
+  const wifiOnNoFresh = wifiVisit('hg-wifi', 1, { wifiOn: 'yes', savedPlaceMatch: 'yes', freshKnownNetwork: 'no' });
+  assert.equal(maxBoost('wifi').decide(wifiOnNoFresh).decision.kind, 'quiet');
+});
+
+test('outgoingCall guardedTimeout downgrades to advisory after explicit negative feedback and never guards ICE', () => {
+  const caps: CapabilityV1[] = (['conditionalEnd', 'callDetails', 'overlay'] as const).map(operation => ({
+    version: 1, target: 'oniro', build: 'b1', operation, status: 'available', permission: 'granted', evidence: 'native',
+  }));
+  const model = new CalmGuardModel();
+  const first = observe(fixtures.pocketCall.observation as never, 'gt1', 1 * COOLDOWN_MS) as ObservationV1;
+  const d1 = model.decide(first, { capabilities: caps, build: 'b1' }).decision;
+  assert.deepEqual([d1.kind, d1.mode, d1.score], ['warning', 'guardedTimeout', 5]);
+  assert.equal(model.applyFeedback(first, d1, { ...d1, event: 'correction', predictedCorrectly: false }), true);
+  // Correction -1 drops score from 5 to 4: still warns, but below GUARD_AT so it downgrades to advisory.
+  const second = observe(fixtures.pocketCall.observation as never, 'gt2', 3 * COOLDOWN_MS) as ObservationV1;
+  const d2 = model.decide(second, { capabilities: caps, build: 'b1' }).decision;
+  assert.deepEqual([d2.kind, d2.mode, d2.score], ['warning', 'advisory', 4]);
+  assert.ok(!d2.choices.includes('endCall'));
+  // ICE with pocket evidence is always advisory even with full native capabilities.
+  const ice = observe(fixtures.pocketCall.observation as never, 'gt-ice', 5 * COOLDOWN_MS, { emergency: 'personalEmergencyContact' } as never) as ObservationV1;
+  const dIce = model.decide(ice, { capabilities: caps, build: 'b1' }).decision;
+  assert.deepEqual([dIce.kind, dIce.mode], ['warning', 'advisory']);
+  assert.ok(!dIce.choices.includes('endCall'));
+});
+
+test('scam OCR penalty (-1) and explicit feedback boundary', () => {
+  const model = new CalmGuardModel();
+  const ocr1 = observe(fixtures.scamRequest.observation as never, 'ocr1', 1 * COOLDOWN_MS, {
+    method: 'ocr', urgency: 'yes', credentialRequest: 'no', unusualPayment: 'yes',
+  } as never) as ObservationV1;
+  // +2 urgency +3 unusualPayment -1 ocr = 4 -> warns.
+  const first = model.decide(ocr1).decision;
+  assert.deepEqual([first.kind, first.score], ['warning', 4]);
+  assert.equal(model.applyFeedback(ocr1, first, { ...first, event: 'correction', predictedCorrectly: false }), true);
+  // Correction -1 drops score to 3 -> stays quiet on the same OCR strength.
+  const ocr2 = observe(fixtures.scamRequest.observation as never, 'ocr2', 3 * COOLDOWN_MS, {
+    method: 'ocr', urgency: 'yes', credentialRequest: 'no', unusualPayment: 'yes',
+  } as never) as ObservationV1;
+  assert.deepEqual([model.decide(ocr2).decision.kind, model.decide(ocr2).decision.score], ['quiet', 3]);
+});
+
+test('cooldown exact boundary and isolation across places and protections', () => {
+  const otherPlace = 'ctx-0000000000000002';
+  const model = new CalmGuardModel({
+    routines: [
+      { feature: 'wifi', bucketId: HOME, localTimeBand: 'morning', verifiedUses: 4, correction: 0 },
+      { feature: 'wifi', bucketId: otherPlace, localTimeBand: 'morning', verifiedUses: 4, correction: 0 },
+    ],
+  });
+  const t0 = 1_000_000;
+  assert.equal(model.decide(wifiVisit('cd1', t0)).decision.kind, 'warning');
+  // 1 ms before cooldown expires -> suppressed.
+  assert.equal(model.decide(wifiVisit('cd2', t0 + COOLDOWN_MS - 1)).decision.kind, 'quiet');
+  // Different saved place at the same time is NOT suppressed by HOME cooldown.
+  const other = { ...wifiVisit('cd-other', t0 + 1000), context: { bucketId: otherPlace, localTimeBand: 'morning' as const } };
+  assert.equal(model.decide(other).decision.kind, 'warning');
+  // Different protection at the same time is NOT suppressed by Wi-Fi cooldown.
+  const scam = observe(fixtures.scamRequest.observation as never, 'cd-scam', t0 + 2000) as ObservationV1;
+  assert.equal(model.decide(scam).decision.kind, 'warning');
+  // At exact COOLDOWN_MS -> allowed again.
+  assert.equal(model.decide(wifiVisit('cd3', t0 + COOLDOWN_MS)).decision.kind, 'warning');
+});
+
+test('learnIntended caps stored uses, lifts negative correction toward zero only, and tampered feedback is ignored', () => {
+  const model = seeded(6, -2);
+  for (let i = 0; i < 5; i++) model.learnIntended('wifi', morning);
+  assert.equal(model.profile.routines[0].verifiedUses, 8); // MAX_STORED_USES
+  assert.equal(model.profile.routines[0].correction, 0); // never lifted above 0 by learnIntended
+  const o = wifiVisit('tamper1', 1 * COOLDOWN_MS);
+  const { decision } = model.decide(o);
+  assert.equal(decision.kind, 'warning');
+  assert.equal(model.applyFeedback(o, { ...decision, score: decision.score + 1 }, { ...decision, event: 'correction', predictedCorrectly: false }), false);
+  assert.equal(model.applyFeedback(o, { ...decision, predictedIntent: 'useKnownWifi' }, { ...decision, event: 'correction', predictedCorrectly: false }), false);
+  assert.equal(model.profile.routines[0].correction, 0);
+  // Disabling and re-enabling preserves learned profile while clearing cooldown.
+  model.setEnabled('wifi', false);
+  model.setEnabled('wifi', true);
+  assert.equal(model.profile.routines[0].verifiedUses, 8);
+  assert.equal(model.decide(wifiVisit('tamper2', 1 * COOLDOWN_MS + 100)).decision.kind, 'warning');
+});
