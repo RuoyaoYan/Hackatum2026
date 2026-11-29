@@ -1,8 +1,8 @@
 # CalmGuard in Oniro Senior Mode
 
-This source patch adds a CalmGuard section to **Settings → Accessibility → Senior Mode**, including the first-use guide. **CalmGuard protection settings** opens the CalmGuard app’s five-choice settings page. On an image where the CalmGuard accessibility service is available, Settings offers an explicit enable confirmation and a disable action for automatic checks from the cooperating browser. It reads enabled state from the platform and requests only the `retrieve` capability. CalmGuard uses it to confirm that the cooperating browser is in the foreground. The browser checks page text on the device and sends CalmGuard only risk indicators.
+The patch adds a CalmGuard section to **Settings → Accessibility → Senior Mode** on both the first-use guide and the configured page. **Enable background protections** asks the owner to confirm access and requests the platform’s `retrieve` capability. With the service running, Senior Mode presents five native switches: **Accidental outgoing calls**, **Familiar Wi-Fi**, **Navigation help**, **Scam warnings** and **Family callback**. **CalmGuard options and reset** opens the native preferences for enrollment, learning and reset.
 
-The stock Settings release implements Senior Mode with fixed page definitions. Its service-list loader has no production UI consumer. The separate CalmGuard HAP owns the five choices and learning state.
+The CalmGuard service persists these choices. Settings sends each request directly to the product bundle and accepts the complete five-switch response only from its product-filtered subscription and only for the current request ID. A timeout shows a retry action and preserves the last confirmed state. Disabling background protections hides the switches. Returning to the page reads the current choices again.
 
 ## Apply and compile
 
@@ -32,13 +32,21 @@ Expected output is `product/phone/build/default/outputs/default/phone-default-un
 
 ## Verify on a development image
 
-1. Install the matching CalmGuard development HAP. Open **Settings → Accessibility → Senior Mode**. Find the CalmGuard section both before Senior Mode setup and after enabling Senior Mode.
-2. Tap **CalmGuard protection settings**. Confirm that the five controls open and persist. Return to Senior Mode.
-3. Tap **Enable automatic browser checks**, then cancel. Confirm the service is still off. Repeat and confirm. Check that the Settings action becomes **Disable automatic browser checks** when the system publishes the enabled state. Open the CalmGuard choices and return to Senior Mode. Confirm the action still reflects the system state and that the cooperating browser can trigger a check with the relevant app choice enabled.
-4. Disable the service in Senior Mode and verify checks stop. Reopen Settings and confirm it reads the disabled state. Verify the stock Senior Mode and Enlarge display controls are still usable.
+1. Install the compatible Settings and CalmGuard development HAPs. Open **Settings → Accessibility → Senior Mode**. Check the CalmGuard section in the guide and on the configured page.
+2. Tap **Enable background protections** and cancel. Verify the five switches remain hidden. Repeat and confirm. Wait for the five current values from the service.
+3. Toggle each switch in Senior Mode, leave Settings and return. Check that all five values match the confirmed changes. Open **CalmGuard options and reset** and compare the same values. Choose **Keep learning** to leave the owner's history intact when testing the reset dialog.
+4. Disable the service. Confirm that the five switches disappear, that the disabled state survives re-entry and that stock Senior Mode and Enlarge display controls still work. Restore the original owner choices after testing.
 
-## Build evidence
+For a native Wi-Fi check, the owner can remember one connected access point in the detailed preferences. A warning requires a real cellular default and a recent sighting of that access point while Wi-Fi is disconnected. The stock Oniro emulator supports the open VirtWifi network when started with `--wifi`, but its simulated LTE modem supplies calls and SMS only. Stock Oniro can exercise Wi-Fi enrollment and quiet conditions. A positive cellular-to-known-Wi-Fi reminder needs a target with mobile data. [Oniro emulator networking and telephony](https://docs.oniroproject.org/device-development/developer-boards/emulator/#simulating-cellular)
 
-The patch applied cleanly against the Oniro release mirror and the vendor’s pinned Settings fork. Hvigor 6.24.2 assembled the `phone` HAP against the Full SDK 26.0.0.39 in 3 minutes 58 seconds. The build reported warnings for upstream external platform dependencies.
+For a family callback check in an isolated emulator, select a synthetic contact in the detailed preferences and allow the call-history permission. Leave a simulated call from that number unanswered, then have the virtual caller hang up. The service checks the matching missed-call record before presenting a reminder. A ringing event alone does not establish the result. [Oniro virtual modem controls](https://docs.oniroproject.org/device-development/developer-boards/emulator/#simulating-cellular)
 
-The vendor development signing workflow produced a HAP with SHA-256 `b629ac970d9605bf372245ee1fa7b90168e7b410a147b533dd777079c04d89b3`. Offline verification passed for the package signature, permission signature and code signatures for ARM64 and x86-64. The new HAP matches stock `com.ohos.settings` version code `601001600` in app and module identity, requested permissions, both signing certificates and the exact provision profile. Its bytecode contains the CalmGuard settings entry and enabled-state subscription. Live UI and package installation are separate verification steps on the development image.
+## Current patch verification
+
+The inline-switch patch passes `git apply --check` against the pinned fork. Run `node --test Huawei/CalmGuard/workstreams/platform/oniro-settings/inline-switches.test.mts` from the project root to exercise the Settings-side request and response handling with a simulated event service. This covers all five writes, stale and malformed replies, timeout recovery and the master switch.
+
+## Historical build evidence for the browser-only Settings entry
+
+The earlier browser-only patch applied cleanly against the Oniro release mirror and the vendor’s pinned Settings fork. Hvigor 6.24.2 assembled the `phone` HAP against the Full SDK 26.0.0.39 in 3 minutes 58 seconds. The build reported warnings for upstream external platform dependencies.
+
+The vendor development signing workflow produced a HAP with SHA-256 `b629ac970d9605bf372245ee1fa7b90168e7b410a147b533dd777079c04d89b3`. Offline verification passed for the package signature, permission signature and code signatures for ARM64 and x86-64. That earlier HAP matched stock `com.ohos.settings` version code `601001600` in app and module identity, requested permissions, both signing certificates and the exact provision profile. Its bytecode contains the CalmGuard settings entry and enabled-state subscription. This hash identifies the earlier package. The inline-switch package requires its own build and live verification.
