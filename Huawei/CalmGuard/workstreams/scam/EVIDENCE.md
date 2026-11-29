@@ -14,6 +14,8 @@ Every result names where it ran. **Fixture** means in-memory Node.js tests with 
 | Both pages through the profile lane's own lexicon baseline | both warn: the reminder's "urgent questions" and "pay … reminder fee" count as two cues | fixture |
 | Five protections, warning and quiet case each, plus protection-off and missing-permission cases, through profile model `a77c24c` | 18/18 rows pass | fixture |
 | Profile corpus, 40 messages | 100% precision and recall per cue; 15/15 multi-cue scams warn, 0/22 benign warn | fixture |
+| ArkTS port `ets/ScamCheck.ets` run in Node against the TypeScript rules | identical facts, evidence IDs, OCR budget and per-surface counts | fixture (not SDK-compiled) |
+| Nine native cases (pages, kickoff, WhatsApp pair, Gmail pair, unreadable) through profile model `a77c24c` | every scam case warns, every lookalike and the unreadable screen stay quiet | fixture |
 
 Caveat on the corpus score: the rules were adjusted after inspecting misses across the whole corpus, including its test split, so the test split is no longer a held-out measurement.
 

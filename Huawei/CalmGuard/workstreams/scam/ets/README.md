@@ -1,0 +1,28 @@
+# CalmGuard scam check (ArkTS)
+
+Entry point: [`ScamCheck.ets`](ScamCheck.ets). One self-contained file, no imports, no permissions, no network. It never opens a link.
+
+```ts
+import { ScamScreenCheck, ScreenState, ScreenReader, SAFE_NEXT_STEP, collectLines } from './ScamCheck';
+
+const check = new ScamScreenCheck('native');           // one per device; keeps the OCR budget and per-surface counts
+const state = new ScreenState();                       // fill from the platform adapter
+state.target = 'oniro';                                // or 'pura70'
+state.surface = 'browser';                             // 'browser' | 'whatsapp' | 'gmail' | 'unsupported'
+state.revisionId = 'win-12';                           // opaque token per foreground content change, never content
+const reader: ScreenReader = {
+  readText: (): string | null => collectLines(linesFromAccessibilityTree()), // null without accessibility access
+  readOnceWithLocalOcr: (): string | null => null,     // no on-device OCR engine on either target yet
+};
+const result = check.check(state, 'manual', reader, monotonicNowMs);
+// result.observation: v1 scam observation for CalmGuardModel.decide(); null with result.skipped when not allowed
+// check.stats['browser'].accessibleReads / .ocrCaptures: capture counts for the energy comparison
+```
+
+`linesFromAccessibilityTree()` is the platform adapter: the visible text, content descriptions and labels of the foreground window's elements, in tree order. Pass the strings unchanged; `collectLines` drops empties and repeats.
+
+## What is and is not verified
+
+- Behaviour: `../scam-parity.test.mts` loads this exact source in Node and compares it with `../cues.mts` and `../screen-check.mts` on the page text, paired sentences and an OCR-budget/permission sequence.
+- Not verified: compilation with the OpenHarmony SDK (API 20), install, or a run on Oniro or the Pura 70.
+- [`scam-native-cases.json`](scam-native-cases.json) holds nine cases (two pages, kickoff strings, WhatsApp and Gmail pairs, an unreadable screen) with expected facts and the decision of profile model `a77c24c`.

@@ -11,6 +11,8 @@
 | [verify-five.mts](verify-five.mts) | One warning and one quiet case per protection, plus missing-permission cases, through a v1 model |
 | [profile-eval.mts](profile-eval.mts) | Scores these rules on the profile lane's labelled corpus next to its baselines |
 | [fixture-source.mts](fixture-source.mts) | Kickoff fixture scanner, now using the shared cue rules |
+| [ets/ScamCheck.ets](ets/) | ArkTS port for the native host, held equal by [scam-parity.test.mts](scam-parity.test.mts) |
+| [native-cases.mts](native-cases.mts) | Writes [ets/scam-native-cases.json](ets/scam-native-cases.json) with expected facts and profile decisions |
 
 ## Run from the repository root with Node.js 24
 
