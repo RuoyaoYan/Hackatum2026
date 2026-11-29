@@ -1,6 +1,14 @@
-# Run CalmGuard on Oniro
+# Run CalmGuard on Oniro and the Pura 70
 
 This API 20 Stage app opens the five CalmGuard protections. The installed lab bundle is `org.hackatum.calmguard.wifi`, version `0.2.0`. Its original Wi-Fi probe identifier keeps the zero-permission starter `org.hackatum.calmguard` available for comparison. The original starter and its launch instructions are preserved at [ea362a7](https://github.com/RuoyaoYan/Hackatum2026/tree/ea362a7ff004c69417191048dc334277c7b09af7/Huawei/CalmGuard/native).
+
+## Run the demo on the configured Pura 70
+
+1. Open **CalmGuard test browser → Open practice pages**. If a page is already open, tap **Payment reminder**. The reminder stays quiet.
+2. Tap **Urgent notice**. On the tested phone the already-enabled CalmGuard service raised a warning above the browser.
+3. Tap **Verify separately**. The warning closes and the same urgent page remains visible.
+
+For another automatic run, allow five minutes after the previous warning for that protection and context. For an explicit check, tap **Check this page in CalmGuard → Check this text**. These two practice pages run locally. The automatic test used the cooperating browser and the handset's existing service connection. [Verified Pura build and results](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394)
 
 ## Accessibility integration
 
@@ -77,7 +85,7 @@ Check for install success in the command output, installed `0.2.0`, the expected
 
 ## Try the five features
 
-On the development Oniro image with the signed Settings update, open **Settings → Accessibility → Senior mode → Enable automatic browser checks** and confirm. Open **CalmGuard protection settings** and turn on **Scam warnings**. The system service can initialize the model without opening the development app. The original stock Settings page omitted the service switch. Pura’s Settings route still needs a device test. [Oniro Settings integration](../workstreams/platform/oniro-settings/README.md) · [Observed target behavior](../../docs/target-evidence.md) · [Companion and sample pages](../workstreams/platform/browser-fixture/README.md)
+On the development Oniro image with the signed Settings update, open **Settings → Accessibility → Senior mode → Enable automatic browser checks** and confirm. Open **CalmGuard protection settings** and turn on **Scam warnings**. The system service can initialize the model without opening the development app. The original stock Settings page omitted the service switch. The Pura opens stock Accessibility from the app. The service was already connected on the tested handset, and its initial enrollment route is unverified. [Oniro Settings integration](../workstreams/platform/oniro-settings/README.md) · [Observed target behavior](../../docs/target-evidence.md) · [Companion and sample pages](../workstreams/platform/browser-fixture/README.md)
 
 The development app opens five protections. Select a protection and enable it to try its live entry or labeled simulated examples. The five app-local switches persist across launches. **Scam warnings** controls shared and pasted text and is also required for automatic browser checks. **Reset learning** clears learned Wi-Fi counts and owner feedback and retains the saved place and switches.
 
