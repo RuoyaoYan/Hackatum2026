@@ -143,22 +143,20 @@ hdc -t $device shell aa start -b org.hackatum.calmguard.wifi -a EntryAbility
 
 ## Platform feedback: issues we hit and what worked well
 
-What we ran into while building with OpenHarmony Full SDK 20 and 26, Oniro App Builder, the Oniro emulator and a physical Huawei Pura 70:
-
 ### Issues with the development platform
-1. **Target-specific code signature rejection (`9568393`):** HAPs signed with `oniro-app sign` passed offline `app verify` and installed on the Oniro emulator, but the OpenHarmony 6.1 Pura 70 rejected them with error `9568393`. We had to code-sign the unsigned HAP with Full SDK `hap-sign-tool sign-app -compatibleVersion 20 -signCode 1`, using the device's certificate chain and release profile. A clearer message for `9568393` (profile mismatch versus missing code signature) would have saved hours.
-2. **Stock Accessibility settings have no toggle for third-party services:** on stock Oniro `7.0.0.39` (API 26), **Settings → Accessibility** only shows Senior Mode, vision, hearing and interaction items. There is no way to enable a third-party `AccessibilityExtensionAbility` there. We patched Oniro's open-source `applications_settings` to show CalmGuard inside Senior Mode; as a system app, CalmGuard can also enable its own service through `accessibility.config.enableAbility` after the owner taps a button. How an owner first enables the service on an unconfigured stock phone is still open.
-3. **Phone launch from an overlay denied (`201`), and call ending not guaranteed:** opening the Phone app from a floating overlay returned OS error `201` on the guest. We could not prove on either target that ending a call is atomic, that is, that it can never hang up a call that was answered right at the 5-second boundary. CalmGuard therefore shows advisory cards with manual steps instead of acting on the call.
-4. **Touches passing through the floating window, and button press animations:** a full-screen transparent `SYSTEM_FLOAT_WINDOW` at first let taps outside the card reach the browser toolbar underneath. During V6 press animations, the visibility check briefly reported the button as lost. Limiting the touch region to the card and measuring visibility on the stationary parent container fixed both.
-5. **ArkWeb local page restrictions:** ArkWeb blocked navigation between local fixture files. We packaged the two HTML practice pages as raw resources and load them directly, with network access disabled.
-6. **Windows Hypervisor Platform crash on AMD Ryzen (`SIGILL`):** on a Windows laptop with an AMD Ryzen 5 7530U, the Oniro x86_64 emulator reboot-looped under WHPX. `foundation` crashed with signal 4 (illegal instruction), even with the AES, PCLMUL, ADX and SHA flags added. It only booted in software emulation (`--accel tcg` plus the kernel flag `noapic`), with about 4 minutes to boot and 20–30 s per page load. On that guest the warning card needs 5.7–6.5 s to become usable. That exceeded the 2.5 s browser lease, so dae1fc3 added a bounded 6-second preparation window; the card then became usable in 1 of 3 runs.
-7. **Emulator coverage gaps:** the Oniro emulator has no screen-reader toggle, so spoken screen-reader focus is unverified. It also has no simulated mobile data, so the cellular-to-Wi-Fi handoff cannot be tested end to end without a phone.
+1. **Pura 70 rejected `oniro-app`-signed HAPs (`9568393`)** even though they passed `app verify` and installed on Oniro. Code-signing with `hap-sign-tool sign-app -compatibleVersion 20 -signCode 1` fixed it; a clearer error message would have saved hours.
+2. **Stock Oniro Accessibility settings cannot enable third-party services.** We patched the open-source Settings app, and CalmGuard can enable its own service as a system app. First-time enablement on a stock phone is still open.
+3. **Opening Phone from an overlay returns error `201`, and atomic call ending could not be proven,** so the call protections stay advisory with manual steps.
+4. **A transparent full-screen floating window passed taps through, and V6 press animations briefly failed visibility checks.** We limited touch to the card and measure the stationary parent.
+5. **ArkWeb blocks navigation between local files,** so the practice pages are bundled as raw resources.
+6. **The emulator reboot-loops under WHPX on AMD Ryzen (`SIGILL`)** and only boots in software mode (`--accel tcg` plus `noapic`): about 4 minutes to boot, 20–30 s per page. There, the warning card became usable within its 6 s preparation window in only 1 of 3 runs.
+7. **The emulator has no screen-reader toggle and no mobile data,** so spoken focus and the cellular-to-Wi-Fi handoff are untested.
 
 ### What worked well
-1. **Open-source Oniro:** because Oniro's Settings app is open source, we could add CalmGuard's switches to Senior Mode (`applications_settings`) directly instead of working around a closed system UI.
-2. **Scoped `AccessibilityExtensionAbility` and `CommonEventManager` IPC:** `setTargetBundleName` scoping and Common Events filtered by `publisherBundleName` worked reliably once the app was signed with `system_basic` and `AllowAppUsePrivilegeExtension`.
-3. **ArkTS and Node 24 parity:** we wrote the prediction model (`CalmGuardModel.ets`) and the scam cue analyzer (`ScamCheck.ets`) as dependency-free ArkTS with TypeScript twins. That let us iterate with 92 Node 24 tests that run in about 10 seconds before going to hardware. The compiled model runner then scored 14/14 on the Pura 70.
-4. **Offline verification tools:** `oniro-app app verify`, `hap-sign-tool verify-app` / `verify-profile` and `hdc shell bm dump` made signing and privilege problems visible, and let two teammates reproduce each other's builds on separate machines.
+1. **Open-source Oniro Settings** let us put CalmGuard's switches into Senior Mode instead of working around a closed system UI.
+2. **The scoped accessibility service and Common Events filtered by `publisherBundleName`** were reliable once signed with `system_basic` and `AllowAppUsePrivilegeExtension`.
+3. **Dependency-free ArkTS with TypeScript twins** gave us 92 Node 24 tests that run in about 10 s before touching hardware. The compiled model runner then passed 14/14 on the Pura 70 and on Oniro.
+4. **`oniro-app app verify`, `hap-sign-tool verify-app` / `verify-profile` and `bm dump`** made signing problems visible and let two teammates reproduce each other's builds.
 
 ---
 
