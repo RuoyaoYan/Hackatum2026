@@ -6,6 +6,14 @@ Snapshot from **29 November 2026**. The current check queried the exact connecte
 
 ## Integrated five-protection build
 
+### Physical Pura 70
+
+The Pura 70 (OpenHarmony 6.1.0.105, API 23) installed and launched the integrated 0.2.0 system app at dae1fc3. The installed bytes matched the Pura-signed product and ordinary ArkWeb companion. In the separate browser, the owner shared the rendered reminder and tapped **Check this text**. CalmGuard reported no matching warning signs. The urgent page produced a floating warning. Bringing the browser back to the foreground left the card over the urgent page. Tapping **Verify separately** closed it, with the browser still visible. [Phone results and both signed hashes](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251659310)
+
+The five simulated positive cases each displayed a native card over the phone's Settings app, and all five quiet controls remained silent. The family callback choice closed the card and displayed manual Phone and Recents instructions. The standalone native model runner for cc455a5 displayed **PASS 14/14** on the same phone. Its model and case inputs match dae1fc3. [Model result and package hash](https://github.com/RuoyaoYan/Hackatum2026/issues/21#issuecomment-7251634635)
+
+### Initial Oniro integration
+
 At [3dacbff](https://github.com/RuoyaoYan/Hackatum2026/commit/3dacbff8a7e8b7950cddf6a8324d30ac924ec49b) the API 26 Oniro guest installed and launched `org.hackatum.calmguard.wifi` 0.2.0. The Full SDK was 6.0.0.47 and the Huawei command-line tools were 6.1.1.280. All 55 Node 24 checks passed. The separate native model run matched 14/14 expected results for Lukas’s ArkTS model at 5a03dbc.
 
 | Interaction | Observed on Oniro |
