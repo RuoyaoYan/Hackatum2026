@@ -193,6 +193,18 @@ test('scheduled automatic check plus duplicate suppression reads each settled pa
   assert.deepEqual(counts, { accessible: 1, ocr: 0 });
 });
 
+test('scheduler trace session: one read per settled page, nothing while idle, locked or protected', async () => {
+  const { runSession } = await import('./scheduler-trace.mts');
+  const session = runSession();
+  assert.deepEqual(session.checks.map(c => c.result), [
+    'text urgency=yes credential=yes payment=yes', 'duplicate', 'text urgency=no credential=no payment=no',
+  ]);
+  assert.deepEqual(session.counts, { checks: 3, accessibleReads: 2, ocrCaptures: 0, observations: 2, skipped: 1 });
+  assert.deepEqual(session.trace.filter(t => t.event === 'cancelled' || t.event === 'ignored').map(t => t.detail),
+    ['windowChange', 'locked', 'protected', 'nativeWarning']);
+  assert.ok(session.trace.every(t => t.atMs <= 10_900), 'no scheduler work during the ten idle minutes');
+});
+
 // A stand-in that returns the contract's golden decisions, to test the runner itself.
 function goldenModel(): ModelLike {
   const disabled = new Set<string>();

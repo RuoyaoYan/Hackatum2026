@@ -17,6 +17,8 @@ Every result names where it ran. **Fixture** means in-memory Node.js tests with 
 | ArkTS port `ets/ScamCheck.ets` run in Node against the TypeScript rules | identical facts, evidence IDs, OCR budget and per-surface counts | fixture (not SDK-compiled) |
 | Nine native cases (pages, kickoff, WhatsApp pair, Gmail pair, unreadable) through profile model `a77c24c` | every scam case warns, every lookalike and the unreadable screen stay quiet | fixture |
 
+Scheduler trace (`node Huawei/CalmGuard/workstreams/scam/scheduler-trace.mts`, fake clock, fixture): three renders while loading produce one settled read at 2.7 s; an unchanged re-render is skipped as a duplicate before any read; a window change at 4.7 s and a lock at 7.9 s cancel pending work; a protected banking window and an active native warning are ignored; ten idle minutes cause no work. Totals: 3 checks, 2 accessible reads, 0 OCR captures.
+
 Caveat on the corpus score: the rules were adjusted after inspecting misses across the whole corpus, including its test split, so the test split is no longer a held-out measurement.
 
 ## Emulator and phone
