@@ -1,14 +1,13 @@
 import { common, Want } from '@kit.AbilityKit';
-import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { browserAutoPublisher } from '../BrowserAutoPublisher';
 
 const SHARED_TEXT_LIMIT: number = 4096;
 const VISIBLE_TEXT: string = 'document.body.innerText';
-const PRACTICE_ORIGIN: string = 'https://calmguard-practice.invalid/';
 
 function isPracticePage(url: string, name: string): boolean {
-  return url === PRACTICE_ORIGIN + name;
+  return (name === 'payment-reminder.html' || name === 'urgent-payment.html') &&
+    url === 'resource://rawfile/' + name;
 }
 
 @Entry
@@ -33,24 +32,20 @@ struct Index {
     browserAutoPublisher.beginNavigation();
   }
 
-  private async load(page: string): Promise<void> {
+  private open(page: string, resource: Resource): void {
+    if (!this.loaded || this.sharing || this.page === page) return;
     this.loaded = false;
     this.status = '';
     browserAutoPublisher.beginNavigation();
+    const previous = this.page;
     this.page = page;
     try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const bytes = await context.resourceManager.getRawFileContent(page);
-      const html = util.TextDecoder.create('utf-8').decodeToString(bytes);
-      const url = PRACTICE_ORIGIN + page;
-      this.browser.loadData(html, 'text/html', 'UTF-8', url, url);
+      this.browser.loadUrl(resource);
     } catch {
+      this.page = previous;
+      this.loaded = isPracticePage(this.browser.getUrl(), previous);
       this.status = 'This practice page could not open.';
     }
-  }
-
-  private open(page: string): void {
-    if (this.loaded && !this.sharing && this.page !== page) void this.load(page);
   }
 
   private async visibleText(page: string): Promise<string> {
@@ -92,19 +87,17 @@ struct Index {
       Row({ space: 8 }) {
         Button('Payment reminder')
           .layoutWeight(1).height(48).enabled(this.loaded && !this.sharing)
-          .onClick(() => this.open('payment-reminder.html'))
+          .onClick(() => this.open('payment-reminder.html', $rawfile('payment-reminder.html')))
         Button('Urgent notice')
           .layoutWeight(1).height(48).enabled(this.loaded && !this.sharing)
-          .onClick(() => this.open('urgent-payment.html'))
+          .onClick(() => this.open('urgent-payment.html', $rawfile('urgent-payment.html')))
       }.width('100%')
-      Web({ src: 'about:blank', controller: this.browser })
+      Web({ src: $rawfile('payment-reminder.html'), controller: this.browser })
         .width('100%').layoutWeight(1)
         .javaScriptAccess(true).fileAccess(false).domStorageAccess(false)
         .blockNetwork(true).cacheMode(CacheMode.None)
-        .onControllerAttached(() => { void this.load(this.page); })
         .onLoadIntercept((event: OnLoadInterceptEvent) => {
-          const url = event.data.getRequestUrl();
-          return url !== 'about:blank' && !isPracticePage(url, this.page);
+          return !isPracticePage(event.data.getRequestUrl(), this.page);
         })
         .onPageBegin(() => {
           this.loaded = false;
