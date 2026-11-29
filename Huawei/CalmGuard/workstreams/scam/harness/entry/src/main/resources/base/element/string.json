@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "app_name", "value": "CalmGuard scam check" },
+    { "name": "a11y_label", "value": "CalmGuard scam check" },
+    { "name": "a11y_desc", "value": "Reads the screen you choose to check for scam signs. Text stays on this phone." }
+  ]
+}

@@ -99,6 +99,11 @@ test('ArkTS scheduler produces the same settle, cancel and ignore trace as the T
   assert.deepEqual(plain(ark.trace), plain(ts.trace));
 });
 
+test('the emulator harness carries an identical copy of ScamCheck.ets', () => {
+  const copy = readFileSync(new URL('./harness/entry/src/main/ets/scam/ScamCheck.ets', import.meta.url), 'utf8');
+  assert.equal(copy.replace(/\r\n/g, '\n'), source.replace(/\r\n/g, '\n'), 'Copy ets/ScamCheck.ets into the harness after changing it.');
+});
+
 test('native cases file matches the current rules', () => {
   const file = JSON.parse(readFileSync(new URL('./ets/scam-native-cases.json', import.meta.url), 'utf8'));
   const current = buildCases();
