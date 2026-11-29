@@ -67,8 +67,11 @@ The phone was in the platform lane's slot, so these results come from dollarvipe
 | Manual check of both pages in the separate ArkWeb browser | Reminder: no warning signs, no card. Urgent notice: warning shown; **Verify separately** dismissed it with the page still visible | phone |
 | Five protections, simulated warning and quiet case each | All five quiet cases silent; all five warnings shown above stock Settings; family callback gave manual Phone steps and dialed nothing | phone |
 | Profile model native runner at cc455a5 | PASS 14/14 | phone |
-| Automatic browser check, missing-permission cases, enabled/disabled interval comparison | Not run on the phone before the deadline | blocked |
+| Automatic browser check at 4fccb24 with the dae1fc3 companion | The already-connected service was scoped to the practice browser. Reminder quiet. Selecting **Urgent notice** was the only input and raised the floating card above the browser; **Verify separately** was tapped 2.767 s after selecting the page, closed the card and returned focus to the same page | phone |
+| Missing-permission cases, enabled/disabled interval comparison | Not run on the phone before the deadline | blocked |
 
-Sources: [phone demo](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251659310) · [native runner](https://github.com/RuoyaoYan/Hackatum2026/issues/21#issuecomment-7251634635)
+How an owner first enables the service on an unconfigured stock phone is still unverified.
+
+Sources: [phone demo](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251659310) · [automatic check](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7251807394) · [native runner](https://github.com/RuoyaoYan/Hackatum2026/issues/21#issuecomment-7251634635)
 
 The Wi-Fi saved-place warning needs the owner's routine: with a brand-new owner the profile model stays quiet, after three intended uses at that place it warns. The runner records both rows.
