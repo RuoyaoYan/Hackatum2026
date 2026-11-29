@@ -22,7 +22,7 @@ Set `OHOS_SDK_HOME` to the SDK base containing the `26` directory. If your Oniro
 
 ```bash
 printf 'sdk.dir=%s\n' "$OHOS_SDK_HOME" > local.properties
-sed -i 's/"signingConfig": "release"/"signingConfig": null/' build-profile.json5
+sed -i 's/"signingConfig": "release"/"signingConfig": ""/' build-profile.json5
 ohpm install --all
 hvigorw assembleHap --mode module -p module=phone@default -p product=default \
   -p buildMode=debug --no-daemon
@@ -37,4 +37,8 @@ Expected output is `product/phone/build/default/outputs/default/phone-default-un
 3. Tap **Enable automatic browser checks**, then cancel. Confirm the service is still off. Repeat and confirm. Check that the Settings action becomes **Disable automatic browser checks** when the system publishes the enabled state. Open the CalmGuard choices and return to Senior Mode. Confirm the action still reflects the system state and that the cooperating browser can trigger a check with the relevant app choice enabled.
 4. Disable the service in Senior Mode and verify checks stop. Reopen Settings and confirm it reads the disabled state. Verify the stock Senior Mode and Enlarge display controls are still usable.
 
-The patch applied cleanly against the Oniro release mirror and the vendor’s pinned Settings fork. Offline verification of `Settings.hap` from the Oniro 7.0.0.39 emulator image succeeded, including its code signature. The two certificates in its signing chain match the vendor build inputs. Its provision profile matches the one in the pinned Settings fork byte for byte. Live UI verification requires an authorized development image.
+## Build evidence
+
+The patch applied cleanly against the Oniro release mirror and the vendor’s pinned Settings fork. Hvigor 6.24.2 assembled the `phone` HAP against the Full SDK 26.0.0.39 in 3 minutes 58 seconds. The build reported warnings for upstream external platform dependencies.
+
+The vendor development signing workflow produced a HAP with SHA-256 `b629ac970d9605bf372245ee1fa7b90168e7b410a147b533dd777079c04d89b3`. Offline verification passed for the package signature, permission signature and code signatures for ARM64 and x86-64. The new HAP matches stock `com.ohos.settings` version code `601001600` in app and module identity, requested permissions, both signing certificates and the exact provision profile. Its bytecode contains the CalmGuard settings entry and enabled-state subscription. Live UI and package installation are separate verification steps on the development image.
