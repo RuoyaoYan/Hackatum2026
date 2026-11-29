@@ -12,7 +12,7 @@ export const WLAN_GUIDE = 'In Settings, choose WLAN to pick a network. You can a
 // Manual steps for targets where CalmGuard cannot verify that Phone reached the front.
 // CalmGuard never places or ends a call for these choices; the owner decides in Phone.
 export const PHONE_CALLBACK_GUIDE = 'Open the Phone app, tap Recents, then tap the person to call back.';
-export const PHONE_CONTROLS_GUIDE = 'Your call is still on. To end it, open the Phone app and tap the red End button.';
+export const PHONE_CONTROLS_GUIDE = 'Open Phone. If a call is active, tap End only if you want to hang up.';
 
 export function phoneGuide(choice: string): string {
   return choice === 'openCallControls' ? PHONE_CONTROLS_GUIDE : PHONE_CALLBACK_GUIDE;
@@ -69,7 +69,7 @@ export async function openPhone(context: common.UIAbilityContext, choice: string
     await context.startAbility({ bundleName: 'com.ohos.contacts', abilityName: 'com.ohos.contacts.MainAbility' });
     return 'Phone was requested. If you do not see it: ' + manual;
   } catch (error) {
-    hilog.warn(0x0000, 'CalmGuard', 'Phone request failed: %{public}d', (error as BusinessError).code);
+    hilog.warn(0x0000, 'CalmGuard', 'Phone request failed: %{public}d', (error as BusinessError)?.code ?? -1);
     return 'CalmGuard could not open Phone here. ' + manual;
   }
 }
