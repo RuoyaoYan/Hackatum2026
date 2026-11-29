@@ -74,6 +74,12 @@ On product revision 53966cd both visible passages were shared into the same runn
 
 ## Shared warning, controls and energy gates
 
+### V6 card and owner settings on Oniro
+
+The API 20 product from 692ca86 ran on the API 26 development guest. Its transparent, full-screen floating window limits touch input to the white card. In the preceding ff6da12 build, tapping a browser toolbar button outside the card changed the underlying document and left the same warning visible. That build took 951 and 987 ms from a warning request through window creation, layout and the entrance animation to the operable acknowledgement. It also exposed a press bug. At 692ca86, monitoring the stationary button area kept the card open during a 1.15-second press. Releasing **Keep mobile data** ran its handler. A separate tap on **I'll open Settings** returned the WLAN guidance. Each choice then dismissed its card. [Native input results](https://github.com/RuoyaoYan/Hackatum2026/issues/22#issuecomment-7250618083)
+
+The owner entered the protection settings from patched **Settings → Accessibility → Senior mode**, changed all five switches and confirmed the new values after reopening the page. The owner restored the five switches and tried both **Keep learning** and **Clear learned patterns**. Reopening the page confirmed the original switch values. No saved place or trained profile was seeded in this UI run. The guest's Accessibility menu and shortcut picker offered no screen-reader activation, so screen-reader focus and spoken button operation remain unverified.
+
 | Area | Prior evidence and next gate |
 | --- | --- |
 | Overlay and warning timing | On Oniro, native notification delivery was captured in the shade while an independent synthetic target still offered confirmation. On Pura, a later paired-fixture test invoked the fixture-specific Cancel handler in **8/8** completed trials and, with a separately provisioned `START_ABILITIES_FROM_BACKGROUND` grant, showed a separate foreground hold page. The framework reported the hold page visible **133–155 ms** after fixture review opening. These observations establish a shade warning and a separate app page. To claim a real overlay, verify the original app remains underneath, the card stays operable and accessible, and countdown timing starts when the user can act. |
