@@ -34,3 +34,13 @@ The HTML contains synthetic events, a local settings/feedback simulation, a five
 Validation status: HTML JavaScript syntax checked; browser interaction, native rendering, device permissions, accessibility and timing still need verification. The HTML is a reference, not evidence of native functionality.
 
 Before publishing, follow root AGENTS.md and Huawei/AGENTS.md: confirm issue #22 claim and assigned branch on board #1, run the lane check, stage only intended files, and link tested revision on #22 and integration evidence on #3. Record AI assistance in AI_WORKFLOW.md at integration.
+
+## Native implementation (ets/)
+
+`WarningCard.ets` reproduces V6 in ArkUI: one centered white card (28 vp radius, 425 vp minimum height, 18 vp insets, soft shadow), 18% dimming without blur, palette and type sizes above, a 650 ms entrance with the same curve, two halo pulses around the suggested choice, and a press response (slight shrink, 2 vp down, dimmer). The card scrolls when space is short.
+
+- Readiness: the card reports both buttons as visible only after the entrance has settled, so `onOperable`, and any five-second timer, never starts while the card is still moving. The shown countdown is display only. The host keeps the deadline.
+- Emphasis: `suggestedIndex` / `choiceTone` in `CardCopy.ts` choose the suggested choice from the injected choice IDs. The order and both actions are unchanged. On an advisory call, **Open call controls** is suggested, which only opens the system's call controls. After an answer, both call choices look equal and the countdown is hidden.
+- New optional `DecisionCard` inputs (defaults keep the v1 behavior): `answered`, `familyLabel` (display name from the contact adapter, shown as "Family contact: …"), `dim` (default true) and `reduceMotion` (default false). `guidance` remains the platform's advisory copy.
+- Host: give the overlay window a transparent background and full-screen size so the dimmed app stays visible. Mount `DecisionCard` directly. It scrolls internally.
+- Not yet verified: ArkTS compile on API 20/26, rendering, timing and screen-reader output on Oniro and Pura 70. No SDK was available for this revision.
