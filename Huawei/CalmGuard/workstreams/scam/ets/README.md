@@ -19,6 +19,17 @@ const result = check.check(state, 'manual', reader, monotonicNowMs);
 // check.stats['browser'].accessibleReads / .ocrCaptures: capture counts for the energy comparison
 ```
 
+Automatic checks (opt-in) go through the settle scheduler:
+
+```ts
+const scheduler = new CheckScheduler(SETTLE_MS);
+scheduler.contentChanged(state, nowMs);                // on each foreground content change
+scheduler.cancel('windowChange', nowMs);               // also 'screenOff' | 'locked' | 'optOut'
+const due: ScreenState | null = scheduler.due(nowMs);  // poll on a timer; null until the content settles
+if (due !== null) check.check(due, 'automatic', reader, nowMs);
+// scheduler.trace: shareable timing evidence, reason codes only
+```
+
 `linesFromAccessibilityTree()` is the platform adapter: the visible text, content descriptions and labels of the foreground window's elements, in tree order. Pass the strings unchanged; `collectLines` drops empties and repeats.
 
 ## Automatic scheduling

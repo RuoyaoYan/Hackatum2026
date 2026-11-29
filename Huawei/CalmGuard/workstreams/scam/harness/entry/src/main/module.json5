@@ -1,0 +1,43 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "mainElement": "EntryAbility",
+    "deviceTypes": ["default"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "icon": "$media:app_icon",
+        "label": "$string:app_name",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "launchType": "singleton",
+        "skills": [
+          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] }
+        ]
+      }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "ScamA11yExtension",
+        "srcEntry": "./ets/a11y/ScamA11yExtension.ets",
+        "label": "$string:a11y_label",
+        "description": "$string:a11y_desc",
+        "type": "accessibility",
+        "metadata": [
+          { "name": "ohos.accessibleability", "resource": "$profile:accessibility_config" }
+        ]
+      }
+    ],
+    "requestPermissions": [
+      { "name": "ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY" },
+      { "name": "ohos.permission.WRITE_ACCESSIBILITY_CONFIG" },
+      { "name": "ohos.permission.START_ABILITIES_FROM_BACKGROUND" }
+    ]
+  }
+}

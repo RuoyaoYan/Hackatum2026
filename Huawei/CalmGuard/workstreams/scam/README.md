@@ -22,6 +22,6 @@ node Huawei/CalmGuard/workstreams/scam/verify-five.mts --model <checkout>/Huawei
 node Huawei/CalmGuard/workstreams/scam/profile-eval.mts --profile-cues <checkout>/Huawei/CalmGuard/workstreams/profile/cues
 ```
 
-To open the pages in the emulator browser, serve this folder from the laptop (for example `python -m http.server 8080` in `pages/`) and open `http://10.0.2.2:8080/urgent-payment.html` in the Oniro emulator.
+The real-browser check on the Oniro emulator uses the [harness](harness/) app: `node Huawei/CalmGuard/workstreams/scam/harness/serve-pages.mjs` serves the pages, and the emulator opens `http://10.0.2.2:8080/urgent-payment.html`.
 
 Evidence is labelled by where it ran in [EVIDENCE.md](EVIDENCE.md): fixture, emulator or phone.
