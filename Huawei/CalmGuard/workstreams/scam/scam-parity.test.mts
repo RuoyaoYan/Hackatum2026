@@ -9,6 +9,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { FakeClock } from '../../contract/fixtures.mts';
 import { isObservation } from '../../contract/v1.mts';
+import { CheckScheduler, SETTLE_MS } from './check-scheduler.mts';
 import { analyze, collectLines } from './cues.mts';
 import { buildCases } from './native-cases.mts';
 import { ScreenCheck } from './screen-check.mts';
@@ -71,6 +72,31 @@ test('ArkTS screen check matches the TypeScript check through the OCR budget and
     if (b.observation) assert.ok(isObservation(plain(b.observation)));
   }
   assert.deepEqual(plain(ark.stats), plain(ts.stats));
+});
+
+test('ArkTS scheduler produces the same settle, cancel and ignore trace as the TypeScript scheduler', () => {
+  const base: ScreenState = { target: 'oniro', surface: 'browser', screenOn: true, unlocked: true, protection: 'clear',
+    foreground: true, settled: true, nativeWarning: false, enabled: true, automaticOptIn: true, safeLocalOcrAvailable: true,
+    generation: 0, revisionId: 'p-0' };
+  const clock = new FakeClock();
+  const ts = new CheckScheduler(() => clock.now());
+  const ark = new ets.CheckScheduler(SETTLE_MS);
+  const arkState = (change: Partial<ScreenState>) => Object.assign(new ets.ScreenState(), { ...base, ...change });
+  const steps: [number, string, Partial<ScreenState> | string][] = [
+    [0, 'change', { revisionId: 'p-1' }], [1000, 'change', { revisionId: 'p-2' }], [2499, 'due', ''], [2500, 'due', ''],
+    [2500, 'change', { revisionId: 'p-3' }], [2600, 'cancel', 'screenOff'], [4100, 'due', ''],
+    [4100, 'change', { revisionId: 'p-4' }], [4200, 'cancel', 'windowChange'], [4200, 'change', { protection: 'protected' }],
+    [4300, 'change', { nativeWarning: true }], [4400, 'change', { automaticOptIn: false }], [4500, 'change', { surface: 'whatsapp' }],
+    [4600, 'change', { unlocked: false }], [6000, 'due', ''],
+  ];
+  for (const [atMs, action, arg] of steps) {
+    clock.advance(atMs - clock.now());
+    if (action === 'change' && typeof arg !== 'string') { ts.contentChanged({ ...base, ...arg }); ark.contentChanged(arkState(arg), atMs); }
+    if (action === 'cancel' && typeof arg === 'string') { ts.cancel(arg as 'screenOff'); ark.cancel(arg, atMs); }
+    if (action === 'due') assert.deepEqual(plain(ark.due(atMs)), plain(ts.due()), `due at ${atMs}`);
+    assert.equal(ark.hasPending(), ts.pending, `pending after ${action} at ${atMs}`);
+  }
+  assert.deepEqual(plain(ark.trace), plain(ts.trace));
 });
 
 test('native cases file matches the current rules', () => {

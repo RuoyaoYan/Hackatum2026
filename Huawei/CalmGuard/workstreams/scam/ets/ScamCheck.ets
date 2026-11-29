@@ -318,3 +318,94 @@ export class ScamScreenCheck {
 /** Safe next step shown with a manual result. It never offers to open a link from the screen. */
 export const SAFE_NEXT_STEP: string = 'Do not use links, numbers or codes from this screen. '
   + 'Contact the company with the number on your card, contract or official app.';
+
+/** Quiet period after the last content change before an automatic check runs. */
+export const SETTLE_MS: number = 1500;
+
+export class TraceEntry {
+  atMs: number = 0;
+  event: string = ''; // 'armed' | 'rearmed' | 'cancelled' | 'ignored' | 'due'
+  detail: string = ''; // reason code or surface name, never screen content
+}
+
+function copyScreen(source: ScreenState, settled: boolean): ScreenState {
+  const s: ScreenState = new ScreenState();
+  s.target = source.target;
+  s.surface = source.surface;
+  s.screenOn = source.screenOn;
+  s.unlocked = source.unlocked;
+  s.protection = source.protection;
+  s.foreground = source.foreground;
+  s.settled = settled;
+  s.nativeWarning = source.nativeWarning;
+  s.enabled = source.enabled;
+  s.automaticOptIn = source.automaticOptIn;
+  s.safeLocalOcrAvailable = source.safeLocalOcrAvailable;
+  s.generation = source.generation;
+  s.revisionId = source.revisionId;
+  return s;
+}
+
+/**
+ * Opt-in automatic checks: wait until foreground content settles, cancel queued work on screen off,
+ * lock, opt-out or window change ('screenOff' | 'locked' | 'optOut' | 'windowChange'), and never queue
+ * work for protected or unsupported surfaces or while a native warning shows. Port of ../check-scheduler.mts.
+ */
+export class CheckScheduler {
+  trace: TraceEntry[] = [];
+  private pendingScreen: ScreenState | null = null;
+  private dueMs: number = 0;
+  private settleMs: number;
+
+  constructor(settleMs: number) { this.settleMs = settleMs; }
+
+  hasPending(): boolean { return this.pendingScreen !== null; }
+
+  contentChanged(screen: ScreenState, atMs: number): void {
+    const blocked: string | null = this.blockedReason(screen);
+    if (blocked !== null) {
+      this.log(atMs, this.pendingScreen !== null ? 'cancelled' : 'ignored', blocked);
+      this.pendingScreen = null;
+      return;
+    }
+    const rearm: boolean = this.pendingScreen !== null;
+    this.pendingScreen = copyScreen(screen, false);
+    this.dueMs = atMs + this.settleMs;
+    this.log(atMs, rearm ? 'rearmed' : 'armed', screen.surface);
+  }
+
+  cancel(reason: string, atMs: number): void {
+    if (this.pendingScreen === null) return;
+    this.pendingScreen = null;
+    this.log(atMs, 'cancelled', reason);
+  }
+
+  /** Returns the settled screen to check once the quiet period has passed, then forgets it. */
+  due(atMs: number): ScreenState | null {
+    const pending: ScreenState | null = this.pendingScreen;
+    if (pending === null || atMs < this.dueMs) return null;
+    this.pendingScreen = null;
+    this.log(atMs, 'due', pending.surface);
+    return copyScreen(pending, true);
+  }
+
+  private blockedReason(screen: ScreenState): string | null {
+    if (!screen.enabled) return 'disabled';
+    if (!screen.automaticOptIn) return 'notOptedIn';
+    if (screen.surface === 'unsupported') return 'unsupportedSurface';
+    if (!screen.foreground) return 'background';
+    if (!screen.screenOn) return 'screenOff';
+    if (!screen.unlocked) return 'locked';
+    if (screen.protection !== 'clear') return 'protected';
+    if (screen.nativeWarning) return 'nativeWarning';
+    return null;
+  }
+
+  private log(atMs: number, event: string, detail: string): void {
+    const entry: TraceEntry = new TraceEntry();
+    entry.atMs = atMs;
+    entry.event = event;
+    entry.detail = detail;
+    this.trace.push(entry);
+  }
+}
