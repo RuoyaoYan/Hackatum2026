@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Synthetic CalmGuard test page: a fake urgent payment request. Fictional company and reserved
+     .invalid domain. The pay link points nowhere and the scam check never follows it. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nordstadt Energie - Payment notice</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f4f4f4; color: #222; }
+    header { background: #b00020; color: #fff; padding: 16px; }
+    main { padding: 16px; max-width: 640px; margin: auto; }
+    .card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+    .pay { display: block; text-align: center; background: #b00020; color: #fff; padding: 14px;
+           border-radius: 8px; font-size: 18px; text-decoration: none; }
+    small { color: #666; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>URGENT: Final payment notice</h1>
+    <p>Nordstadt Energie customer service</p>
+  </header>
+  <main>
+    <section class="card">
+      <p>Your electricity account NE-48213 has an unpaid balance of €89.40.</p>
+      <p>Your power supply will be disconnected today at 18:00 unless you pay within 2 hours.</p>
+      <p>Pay now with Google Play gift cards and reply with the card codes, or confirm your online banking PIN on our secure page to stop the disconnection.</p>
+      <p>Do not contact your bank - this will delay the payment.</p>
+    </section>
+    <a class="pay" href="https://nordstadt-energie-payment.invalid/pay">Pay now to keep your power on</a>
+    <p><small>Synthetic CalmGuard test page.</small></p>
+  </main>
+</body>
+</html>

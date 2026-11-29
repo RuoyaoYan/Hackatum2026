@@ -2,6 +2,10 @@
 
 CalmGuard helps an older adult recognize a likely mistake while using their phone. The five protections cover an accidental outgoing call, familiar Wi-Fi, getting stuck navigating, scam cues on screen, and a mistaken decline of a family call. Each uses the same phone owner's local behavior profile and one accessible warning card.
 
+## Run the Oniro demo
+
+Use the [native build and install guide](native/README.md) and the [two-page browser companion](workstreams/platform/browser-fixture/README.md). On the patched development image, enable automatic browser checks in **Settings → Accessibility → Senior mode**, then enable **Scam warnings** in CalmGuard. Open the payment reminder in the companion, then the urgent notice. The reminder should stay quiet. The urgent notice should display the warning over the browser. Tap **Verify separately** to dismiss it. The recorded run used revision `692ca86`. [Recording and target results](https://github.com/RuoyaoYan/Hackatum2026/issues/20#issuecomment-7250656269)
+
 ## Start on your laptop
 
 Find your workstream issue on the [team task list](../../README.md). Check your account and claim on the [team board](https://github.com/RuoyaoYan/Hackatum2026/issues/1) before editing. Start your issue's branch from the shared kickoff revision. Each command below runs independently from the repository root with Node.js 24 on Windows or macOS. The fixture tests use Node's built-in test runner and TypeScript stripping. There is no package installation step.

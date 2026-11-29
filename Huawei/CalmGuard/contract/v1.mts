@@ -12,7 +12,7 @@ const emergency = ['ordinary', 'service', 'personalEmergencyContact', 'unknown']
 export const factValues = {
   outgoingCall: { direction, callState, emergency, pocketEvidence: flag, unusualAction: flag },
   wifi: {
-    transport: ['cellular', 'wifi', 'unknown'], wifiOn: flag, savedPlaceMatch: flag,
+    transport: ['cellular', 'wifi', 'offline', 'unknown'], wifiOn: flag, savedPlaceMatch: flag,
     freshKnownNetwork: flag, osReconnecting: flag, declinedThisVisit: flag, phoneInUse: flag,
   },
   stuck: { repeatedBack: flag, screenCycle: flag, retryWithoutProgress: flag, madeProgress: flag },
@@ -56,15 +56,15 @@ export type ObservationV1 = {
 
 export const choices = {
   outgoingCall: ['keepCall', 'endCall', 'openCallControls'],
-  wifi: ['turnOnWifi', 'useKnownWifi', 'keepMobileData'],
+  wifi: ['turnOnWifi', 'useKnownWifi', 'keepMobileData', 'stayOffline'],
   stuck: ['goHome', 'keepGoing'],
   scam: ['verifySeparately', 'dismiss'],
   familyCallback: ['callBack', 'dismiss'],
 } as const;
 export type Choice = typeof choices[Feature][number];
 export const reasonCodes = [
-  'pocketEvidence', 'usualWifiHere', 'knownNetworkAvailable', 'twoUnusualSigns',
-  'multipleScamCues', 'mistakenLocalDecline', 'emergencyExempt', 'insufficientEvidence',
+  'pocketEvidence', 'usualWifiHere', 'knownNetworkAvailable', 'familiarWifiWhileOffline', 'twoUnusualSigns',
+  'multipleScamCues', 'mistakenLocalDecline', 'missedFamilyCall', 'emergencyExempt', 'insufficientEvidence',
   'nativeHandled', 'routinePrefersMobile', 'disabled',
 ] as const;
 export type Reason = typeof reasonCodes[number];

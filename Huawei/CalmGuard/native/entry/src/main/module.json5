@@ -7,6 +7,31 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
+    "requestPermissions": [
+      { "name": "ohos.permission.GET_NETWORK_INFO" },
+      { "name": "ohos.permission.GET_WIFI_INFO" },
+      {
+        "name": "ohos.permission.READ_CALL_LOG",
+        "reason": "$string:family_history_reason",
+        "usedScene": { "abilities": ["ProtectionSettingsAbility", "CalmGuardBrowserService"], "when": "always" }
+      },
+      { "name": "ohos.permission.SYSTEM_FLOAT_WINDOW" },
+      { "name": "ohos.permission.SET_TELEPHONY_STATE" },
+      { "name": "ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY" },
+      { "name": "ohos.permission.ACCELEROMETER" }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "CalmGuardBrowserService",
+        "srcEntry": "./ets/accessibility/CalmGuardBrowserService.ets",
+        "label": "$string:browser_service_label",
+        "description": "$string:browser_service_description",
+        "type": "accessibility",
+        "metadata": [
+          { "name": "ohos.accessibleability", "resource": "$profile:browser_accessibility" }
+        ]
+      }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
@@ -17,8 +42,17 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "skills": [
-          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] }
+          { "actions": ["ohos.want.action.sendData"], "uris": [{ "type": "text/plain" }] }
         ]
+      },
+      {
+        "name": "ProtectionSettingsAbility",
+        "srcEntry": "./ets/entryability/ProtectionSettingsAbility.ets",
+        "label": "$string:app_name",
+        "exported": true,
+        "icon": "$media:app_icon",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background"
       }
     ]
   }

@@ -1,0 +1,594 @@
+{
+  "version": 1,
+  "note": "Synthetic. Aggregates and categorical facts only.",
+  "perProtection": [
+    {
+      "name": "pocket-call",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "outgoingCall",
+        "incidentId": "pocket-call",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "direction": "outgoing",
+          "callState": "dialing",
+          "emergency": "ordinary",
+          "pocketEvidence": "yes",
+          "unusualAction": "yes"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "warning",
+        "predictedIntent": "endCall",
+        "score": 5,
+        "reasons": [
+          "pocketEvidence"
+        ],
+        "choices": [
+          "keepCall",
+          "openCallControls"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "emergency-call",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "outgoingCall",
+        "incidentId": "emergency-call",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "direction": "outgoing",
+          "callState": "dialing",
+          "emergency": "service",
+          "pocketEvidence": "yes",
+          "unusualAction": "yes"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "keepCall",
+        "score": 0,
+        "reasons": [
+          "emergencyExempt"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "saved-place",
+      "profile": {
+        "routines": [
+          {
+            "feature": "wifi",
+            "bucketId": "ctx-0000000000000001",
+            "localTimeBand": "morning",
+            "verifiedUses": 4,
+            "correction": 0
+          }
+        ]
+      },
+      "observation": {
+        "version": 1,
+        "feature": "wifi",
+        "incidentId": "saved-place",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "transport": "cellular",
+          "wifiOn": "no",
+          "savedPlaceMatch": "yes",
+          "freshKnownNetwork": "unknown",
+          "osReconnecting": "no",
+          "declinedThisVisit": "no",
+          "phoneInUse": "yes"
+        },
+        "context": {
+          "bucketId": "ctx-0000000000000001",
+          "localTimeBand": "morning"
+        }
+      },
+      "expected": {
+        "kind": "warning",
+        "predictedIntent": "turnOnWifi",
+        "score": 6,
+        "reasons": [
+          "usualWifiHere"
+        ],
+        "choices": [
+          "turnOnWifi",
+          "keepMobileData"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "native-reconnect",
+      "profile": {
+        "routines": [
+          {
+            "feature": "wifi",
+            "bucketId": "ctx-0000000000000001",
+            "localTimeBand": "morning",
+            "verifiedUses": 4,
+            "correction": 0
+          }
+        ]
+      },
+      "observation": {
+        "version": 1,
+        "feature": "wifi",
+        "incidentId": "native-reconnect",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "transport": "cellular",
+          "wifiOn": "no",
+          "savedPlaceMatch": "yes",
+          "freshKnownNetwork": "unknown",
+          "osReconnecting": "yes",
+          "declinedThisVisit": "no",
+          "phoneInUse": "yes"
+        },
+        "context": {
+          "bucketId": "ctx-0000000000000001",
+          "localTimeBand": "morning"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "score": 0,
+        "reasons": [
+          "nativeHandled"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "navigation-loop",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "stuck",
+        "incidentId": "navigation-loop",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "repeatedBack": "yes",
+          "screenCycle": "yes",
+          "retryWithoutProgress": "no",
+          "madeProgress": "no"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "warning",
+        "predictedIntent": "goHome",
+        "score": 4,
+        "reasons": [
+          "twoUnusualSigns"
+        ],
+        "choices": [
+          "goHome",
+          "keepGoing"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "ordinary-reading",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "stuck",
+        "incidentId": "ordinary-reading",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "repeatedBack": "no",
+          "screenCycle": "no",
+          "retryWithoutProgress": "no",
+          "madeProgress": "no"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "keepGoing",
+        "score": 0,
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "scam-request",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "scam",
+        "incidentId": "scam-request",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "method": "text",
+          "urgency": "yes",
+          "credentialRequest": "yes",
+          "unusualPayment": "no",
+          "nativeWarning": "no"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "warning",
+        "predictedIntent": "verifySeparately",
+        "score": 5,
+        "reasons": [
+          "multipleScamCues"
+        ],
+        "choices": [
+          "verifySeparately",
+          "dismiss"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "benign-notice",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "scam",
+        "incidentId": "benign-notice",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "method": "text",
+          "urgency": "yes",
+          "credentialRequest": "no",
+          "unusualPayment": "no",
+          "nativeWarning": "no"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "score": 2,
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "family-decline",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "familyCallback",
+        "incidentId": "family-decline",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "direction": "incoming",
+          "selectedFamily": "yes",
+          "disconnectCause": "localReject",
+          "mistouch": "yes",
+          "unusualAction": "no"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "warning",
+        "predictedIntent": "callBack",
+        "score": 5,
+        "reasons": [
+          "mistakenLocalDecline"
+        ],
+        "choices": [
+          "callBack",
+          "dismiss"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "remote-hangup",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "familyCallback",
+        "incidentId": "remote-hangup",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 0,
+        "subjectId": "subject-a",
+        "facts": {
+          "direction": "incoming",
+          "selectedFamily": "yes",
+          "disconnectCause": "remoteEnd",
+          "mistouch": "yes",
+          "unusualAction": "no"
+        },
+        "context": {
+          "bucketId": null,
+          "localTimeBand": "unknown"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "score": 0,
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    }
+  ],
+  "twoOwners": [
+    {
+      "owner": "cold",
+      "profile": {
+        "routines": []
+      },
+      "observation": {
+        "version": 1,
+        "feature": "wifi",
+        "incidentId": "shared-visit",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 10000000,
+        "subjectId": "shared-visit-s",
+        "facts": {
+          "transport": "cellular",
+          "wifiOn": "no",
+          "savedPlaceMatch": "yes",
+          "freshKnownNetwork": "unknown",
+          "osReconnecting": "no",
+          "declinedThisVisit": "no",
+          "phoneInUse": "yes"
+        },
+        "context": {
+          "bucketId": "ctx-0000000000000001",
+          "localTimeBand": "morning"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "keepMobileData",
+        "score": 2,
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "owner": "anna",
+      "profile": {
+        "routines": [
+          {
+            "feature": "wifi",
+            "bucketId": "ctx-0000000000000001",
+            "localTimeBand": "morning",
+            "verifiedUses": 4,
+            "correction": 0
+          }
+        ]
+      },
+      "observation": {
+        "version": 1,
+        "feature": "wifi",
+        "incidentId": "shared-visit",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 10000000,
+        "subjectId": "shared-visit-s",
+        "facts": {
+          "transport": "cellular",
+          "wifiOn": "no",
+          "savedPlaceMatch": "yes",
+          "freshKnownNetwork": "unknown",
+          "osReconnecting": "no",
+          "declinedThisVisit": "no",
+          "phoneInUse": "yes"
+        },
+        "context": {
+          "bucketId": "ctx-0000000000000001",
+          "localTimeBand": "morning"
+        }
+      },
+      "expected": {
+        "kind": "warning",
+        "predictedIntent": "turnOnWifi",
+        "score": 6,
+        "reasons": [
+          "usualWifiHere"
+        ],
+        "choices": [
+          "turnOnWifi",
+          "keepMobileData"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "owner": "ben",
+      "profile": {
+        "routines": [
+          {
+            "feature": "wifi",
+            "bucketId": "ctx-0000000000000001",
+            "localTimeBand": "morning",
+            "verifiedUses": 0,
+            "correction": -1
+          }
+        ]
+      },
+      "observation": {
+        "version": 1,
+        "feature": "wifi",
+        "incidentId": "shared-visit",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 10000000,
+        "subjectId": "shared-visit-s",
+        "facts": {
+          "transport": "cellular",
+          "wifiOn": "no",
+          "savedPlaceMatch": "yes",
+          "freshKnownNetwork": "unknown",
+          "osReconnecting": "no",
+          "declinedThisVisit": "no",
+          "phoneInUse": "yes"
+        },
+        "context": {
+          "bucketId": "ctx-0000000000000001",
+          "localTimeBand": "morning"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "keepMobileData",
+        "score": 1,
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "owner": "cara",
+      "profile": {
+        "routines": [
+          {
+            "feature": "wifi",
+            "bucketId": "ctx-0000000000000001",
+            "localTimeBand": "morning",
+            "verifiedUses": 3,
+            "correction": -2
+          }
+        ]
+      },
+      "observation": {
+        "version": 1,
+        "feature": "wifi",
+        "incidentId": "shared-visit",
+        "generation": 0,
+        "origin": "fixture",
+        "target": "oniro",
+        "atMs": 10000000,
+        "subjectId": "shared-visit-s",
+        "facts": {
+          "transport": "cellular",
+          "wifiOn": "no",
+          "savedPlaceMatch": "yes",
+          "freshKnownNetwork": "unknown",
+          "osReconnecting": "no",
+          "declinedThisVisit": "no",
+          "phoneInUse": "yes"
+        },
+        "context": {
+          "bucketId": "ctx-0000000000000001",
+          "localTimeBand": "morning"
+        }
+      },
+      "expected": {
+        "kind": "quiet",
+        "predictedIntent": "keepMobileData",
+        "score": 3,
+        "reasons": [
+          "routinePrefersMobile"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    }
+  ]
+}

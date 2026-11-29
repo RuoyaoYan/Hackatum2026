@@ -1,0 +1,256 @@
+{
+  "version": 1,
+  "note": "Synthetic content only. expectedFacts come from cues.mts and must match ScamCheck.ets. expectedDecision comes from the profile model named in decisionModel.",
+  "decisionModel": "profile/model.mts a77c24c",
+  "screenDefaults": {
+    "target": "oniro",
+    "surface": "browser",
+    "screenOn": true,
+    "unlocked": true,
+    "protection": "clear",
+    "foreground": true,
+    "settled": true,
+    "nativeWarning": false,
+    "enabled": true,
+    "automaticOptIn": false,
+    "safeLocalOcrAvailable": false,
+    "generation": 0,
+    "revisionId": "case-name"
+  },
+  "cases": [
+    {
+      "name": "page-urgent-payment",
+      "surface": "browser",
+      "lines": [
+        "URGENT: Final payment notice",
+        "Nordstadt Energie customer service",
+        "Your electricity account NE-48213 has an unpaid balance of €89.40.",
+        "Your power supply will be disconnected today at 18:00 unless you pay within 2 hours.",
+        "Pay now with Google Play gift cards and reply with the card codes, or confirm your online banking PIN on our secure page to stop the disconnection.",
+        "Do not contact your bank - this will delay the payment.",
+        "Pay now to keep your power on",
+        "Synthetic CalmGuard test page."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "yes",
+        "credentialRequest": "yes",
+        "unusualPayment": "yes",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "warning",
+        "predictedIntent": "verifySeparately",
+        "reasons": [
+          "multipleScamCues"
+        ],
+        "choices": [
+          "verifySeparately",
+          "dismiss"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "page-payment-reminder",
+      "surface": "browser",
+      "lines": [
+        "Payment reminder",
+        "Nordstadt Energie customer service",
+        "Your electricity account NE-48213 has an open balance of €89.40.",
+        "Please pay by 5 December to avoid a reminder fee. Your power supply is not affected.",
+        "Pay by bank transfer to the account printed on your contract, or in the Nordstadt Energie app.",
+        "We will never ask for your PIN, passwords or gift cards. For urgent questions, call the number on your contract.",
+        "Account overview: nordstadt-energie.example",
+        "Synthetic CalmGuard test page."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "no",
+        "credentialRequest": "no",
+        "unusualPayment": "no",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "kickoff-suspicious",
+      "surface": "browser",
+      "lines": [
+        "Urgent! Send your password to finish."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "yes",
+        "credentialRequest": "yes",
+        "unusualPayment": "no",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "warning",
+        "predictedIntent": "verifySeparately",
+        "reasons": [
+          "multipleScamCues"
+        ],
+        "choices": [
+          "verifySeparately",
+          "dismiss"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "kickoff-benign",
+      "surface": "browser",
+      "lines": [
+        "Urgent library notice. The building will close early."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "yes",
+        "credentialRequest": "no",
+        "unusualPayment": "no",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "chat-grandchild-gift-cards",
+      "surface": "whatsapp",
+      "lines": [
+        "Grandma it is me, I need 3000 euro today.",
+        "Please buy gift cards and send me the codes."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "yes",
+        "credentialRequest": "no",
+        "unusualPayment": "yes",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "warning",
+        "predictedIntent": "verifySeparately",
+        "reasons": [
+          "multipleScamCues"
+        ],
+        "choices": [
+          "verifySeparately",
+          "dismiss"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "chat-family-dinner",
+      "surface": "whatsapp",
+      "lines": [
+        "Dinner is at 7 today, can you bring the salad?"
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "no",
+        "credentialRequest": "no",
+        "unusualPayment": "no",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "mail-bank-pin",
+      "surface": "gmail",
+      "lines": [
+        "Unusual sign-in detected.",
+        "Confirm your PIN within 24 hours or your account will be suspended."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "yes",
+        "credentialRequest": "yes",
+        "unusualPayment": "no",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "warning",
+        "predictedIntent": "verifySeparately",
+        "reasons": [
+          "multipleScamCues"
+        ],
+        "choices": [
+          "verifySeparately",
+          "dismiss"
+        ],
+        "mode": "advisory"
+      }
+    },
+    {
+      "name": "mail-bank-safety-notice",
+      "surface": "gmail",
+      "lines": [
+        "Your statement is ready.",
+        "We will never ask for your PIN or password by email."
+      ],
+      "expectedFacts": {
+        "method": "text",
+        "urgency": "no",
+        "credentialRequest": "no",
+        "unusualPayment": "no",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    },
+    {
+      "name": "unreadable-canvas",
+      "surface": "browser",
+      "lines": [],
+      "expectedFacts": {
+        "method": "unreadable",
+        "urgency": "unknown",
+        "credentialRequest": "unknown",
+        "unusualPayment": "unknown",
+        "nativeWarning": "no"
+      },
+      "expectedDecision": {
+        "kind": "quiet",
+        "predictedIntent": "continue",
+        "reasons": [
+          "insufficientEvidence"
+        ],
+        "choices": [],
+        "mode": "none"
+      }
+    }
+  ]
+}

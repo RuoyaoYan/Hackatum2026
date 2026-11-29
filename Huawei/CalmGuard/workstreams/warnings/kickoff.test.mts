@@ -90,3 +90,95 @@ test('one presenter accepts injected choices for each warning and keeps quiet ca
     assert.deepEqual(host.active?.decision.choices ?? [], fixture.expected.choices);
   }
 });
+
+import { CallPreview } from './ets/CallPreview.ts';
+
+test('native preview requires visible controls and an input-ready host and keeps an answered call', () => {
+  const call = new CallPreview();
+  call.show();
+  const id = call.incident;
+  call.readiness(id, true, false, 0);
+  call.expire(id, 10000);
+  assert.equal(call.remaining(10000), -1);
+  call.readiness(id, true, true, 12000);
+  call.readiness(id, true, true, 13000);
+  call.answer(id);
+  call.answer(id);
+  assert.equal(call.remaining(17000), 3000);
+  call.expire(id, 20000);
+  assert.equal(call.result, 'Simulated call remains connected.');
+});
+
+test('native preview rejects stale buttons, cancels on host loss, and ends only an active simulation', () => {
+  const call = new CallPreview();
+  call.show();
+  const stale = call.incident;
+  call.show();
+  const id = call.incident;
+  call.readiness(id, true, true, 0);
+  call.choose(stale, false);
+  call.expire(stale, 5000);
+  assert.ok(call.visible);
+  call.readiness(id, true, false, 4999);
+  call.expire(id, 5000);
+  assert.equal(call.result, 'Warning closed.');
+  for (const keep of [true, false]) {
+    call.show();
+    call.readiness(call.incident, true, true, 0);
+    call.choose(call.incident, keep);
+    call.expire(call.incident, 5100);
+    assert.equal(call.result, keep ? 'Simulated call kept.' : 'Simulated call ended by you.');
+  }
+  call.show();
+  call.readiness(call.incident, true, true, 250);
+  call.expire(call.incident, 5249);
+  assert.ok(call.visible);
+  call.expire(call.incident, 5250);
+  assert.equal(call.result, 'Simulated unanswered call ended.');
+});
+
+import { cardTitle, cardMessage, choiceLabel } from './ets/CardCopy.ts';
+
+test('all five injected warnings have readable copy and both ordered native actions', () => {
+  for (const { expected } of Object.values(fixtures)) {
+    if (expected.kind === 'quiet') continue;
+    assert.ok(cardTitle(expected.feature));
+    assert.ok(cardMessage(expected.feature));
+    assert.equal(expected.choices.length, 2);
+    assert.ok(expected.choices.every(choice => choiceLabel(choice).length > 0));
+  }
+  assert.deepEqual(guarded.choices.map(choiceLabel), ['Keep call', 'End call']);
+  assert.deepEqual(fixtures.savedPlace.expected.choices.map(choiceLabel), ['Open Wi-Fi settings', 'Keep mobile data']);
+});
+
+import { choiceTone, suggestedIndex } from './ets/CardCopy.ts';
+
+test('V6 emphasis suggests one choice without removing the other, and is neutral without a matching choice', () => {
+  for (const { expected } of Object.values(fixtures)) {
+    if (expected.kind === 'quiet') continue;
+    const index = suggestedIndex(expected.feature, expected.choices);
+    assert.ok(index >= 0 && index < expected.choices.length);
+    assert.equal(expected.choices.length, 2);
+  }
+  assert.equal(suggestedIndex('outgoingCall', ['keepCall', 'endCall']), 1);
+  // Advisory calls only open the native controls; that is the suggestion, never an automatic end.
+  assert.equal(suggestedIndex('outgoingCall', ['keepCall', 'openCallControls']), 1);
+  assert.equal(choiceTone('openCallControls'), 'blue');
+  assert.equal(suggestedIndex('stuck', []), -1);
+  assert.equal(suggestedIndex('wifi', ['turnOnWifi', 'keepMobileData']), 0);
+  assert.equal(suggestedIndex('familyCallback', ['callBack', 'dismiss']), 0);
+  assert.deepEqual(['callBack', 'endCall', 'verifySeparately', 'goHome', 'keepMobileData', 'dismiss'].map(choiceTone),
+    ['green', 'red', 'red', 'blue', 'secondary', 'secondary']);
+  assert.equal(cardTitle('familyCallback'), 'This may have been an accidental decline.');
+});
+
+import { guidedLabels } from './ets/CardCopy.ts';
+
+test('platform guidance may relabel either choice without changing the choice IDs', () => {
+  const choices = ['keepCall', 'openCallControls'];
+  assert.deepEqual(guidedLabels(choices), ['Keep call', 'Open call controls']);
+  assert.deepEqual(guidedLabels(choices, { message: 'm', firstLabel: 'Keep call' }), ['Keep call', 'Open call controls']);
+  assert.deepEqual(guidedLabels(choices, { message: 'm', firstLabel: 'Keep call', secondLabel: "I'll end it in Phone" }),
+    ['Keep call', "I'll end it in Phone"]);
+  assert.deepEqual(choices, ['keepCall', 'openCallControls']);
+});
