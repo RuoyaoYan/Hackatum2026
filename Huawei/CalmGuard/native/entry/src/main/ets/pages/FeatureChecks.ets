@@ -8,14 +8,13 @@ import { FamilyCallRecovery } from '../platform/FamilyCallCheck';
 import { resetWifiLearning } from '../platform/WifiCheck';
 import { clearSharedText } from '../platform/ManualTextCheck';
 import { warningHost } from '../warning/WarningHost';
-import { startAutoBrowser, stopAutoBrowser } from '../platform/AutoBrowserCheck';
 
-const titles: string[] = ['Accidental calls', 'Familiar Wi-Fi', 'Navigation help', 'Scam check', 'Family callback'];
+const titles: string[] = ['Accidental calls', 'Familiar Wi-Fi', 'Navigation help', 'Manual scam check', 'Family callback'];
 const descriptions: string[] = [
   'Check for an unintended outgoing call. The live lab check uses the reserved emulator number and two pocket sensors.',
   'Remember Wi-Fi visits at a place you choose and get help returning to Wi-Fi.',
   'CalmGuard can offer Home after two Back actions and a repeated page cycle within CalmGuard.',
-  'When on, check new pages automatically in the supported practice browser. You can also check text you choose to share or paste.',
+  'This switch checks text you share or paste. For automatic checks in the practice browser, turn on CalmGuard browser protection in system Accessibility settings.',
   'Offer a callback after an accidental decline. Live checks require proof that you declined the selected family call.'
 ];
 const positive: string[] = ['Pocket call', 'Usual Wi-Fi visit', 'Repeated navigation', 'Suspicious request', 'Mistaken decline'];
@@ -65,12 +64,11 @@ struct FeatureChecks {
     try {
       setProtectionEnabled(this.ctx(), feature, next);
       ownerProtectionChanged(feature);
-      if (feature === 'scam' && next) startAutoBrowser(this.ctx());
       if (feature === 'wifi') warningHost.setEnabled(next);
       if (!next) {
         warningHost.disableFeature(feature);
         if (feature === 'stuck') navigationSignals.reset();
-        if (feature === 'scam') { stopAutoBrowser(); clearSharedText(); }
+        if (feature === 'scam') clearSharedText();
         if (feature === 'outgoingCall' || feature === 'familyCallback') endCallCheck(feature);
       }
       this.result = next ? 'Protection enabled.' : 'Protection disabled.';
@@ -124,26 +122,31 @@ struct FeatureChecks {
         if (this.selected < 0) {
           Text('CalmGuard').fontSize(34).fontWeight(FontWeight.Bold).fontColor('#173A30')
           Text('Your protections').fontSize(22).fontColor('#293E36')
-          ForEach(features, (f: string, i: number) => {
-            this.control(titles[i] + (this.flags[i] ? ' · On' : ' · Off'), () => this.select(i))
-          }, (f: string): string => f)
+          ForEach(this.flags, (on: boolean, i: number) => {
+            this.control(titles[i] + (on ? ' · On' : ' · Off'), () => this.select(i))
+          }, (on: boolean, i: number): string => features[i] + (on ? '-on' : '-off'))
           this.control('Reset learning', () => this.resetLearning())
         } else {
           this.control('All protections', () => { navigationSignals.back(); this.select(-1); })
           Text(titles[this.selected]).fontSize(29).fontWeight(FontWeight.Bold).fontColor('#173A30')
           Text(descriptions[this.selected]).fontSize(17).fontColor('#293E36')
           this.control(this.flags[this.selected] ? 'Turn protection off' : 'Turn protection on', () => this.toggle(), true)
+          if (this.selected === 3) {
+            this.control('Open system Accessibility settings', () => {
+              this.ctx().startAbility({ bundleName: 'com.ohos.settings', moduleName: 'phone', abilityName: 'com.ohos.settings.MainAbility',
+                action: 'ohos.want.action.viewData', uri: 'accessibility_feature' })
+                .catch(() => { this.result = 'Open Settings, then Accessibility, and select CalmGuard browser protection.'; });
+            })
+            this.control('Open practice browser', () => {
+              this.ctx().startAbility({ bundleName: 'org.hackatum.calmguard.browserfixture', abilityName: 'EntryAbility' })
+                .catch(() => { this.result = 'Install the companion practice browser to try the two sample pages.'; });
+            })
+          }
           if (this.flags[this.selected]) {
             if (this.selected === 1 || this.selected === 3) {
               this.control(this.selected === 1 ? 'My saved place' : 'Check message text', () => {
                 this.getUIContext().getRouter().pushUrl({ url: this.selected === 1 ? 'pages/Index' : 'pages/CheckText' })
                   .catch(() => { this.result = 'Could not open this page.'; });
-              })
-            }
-            if (this.selected === 3) {
-              this.control('Open practice browser', () => {
-                this.ctx().startAbility({ bundleName: 'org.hackatum.calmguard.browserfixture', abilityName: 'EntryAbility' })
-                  .catch(() => { this.result = 'Install the companion practice browser to try the two sample pages.'; });
               })
             }
             if (this.selected === 0 || this.selected === 4) {

@@ -8,9 +8,9 @@ import util from '@ohos.util';
 import clock from '@ohos.systemDateTime';
 import deviceInfo from '@ohos.deviceInfo';
 import { ObservationV1 } from '../integrated/CalmGuardModel';
-import { enabled, generation } from './ProtectionState';
+import { autoBrowserEnabled, autoBrowserGeneration } from './ProtectionState';
 import { ownerDecision } from './OwnerModel';
-import { userChoice } from './NativeChoices';
+import { SAFE_NEXT_STEP } from '../integrated/ScamCheck';
 import { warningHost } from '../warning/WarningHost';
 
 const PREFIX = 'org.hackatum.calmguard.auto.';
@@ -18,12 +18,13 @@ const PEER = 'org.hackatum.calmguard.browserfixture';
 const LEASE_MS = 2500;
 let run = 0;
 let started = false;
-let context: common.UIAbilityContext | undefined;
+let systemContext: common.Context | undefined;
 let subscriptions: events.CommonEventSubscriber[] = [];
 let seen = new Set<string>();
 let episode: BrowserEpisode | undefined;
 
 class BrowserEpisode {
+  readonly host: common.Context;
   revision: string;
   challenge: string;
   generation: number;
@@ -31,9 +32,10 @@ class BrowserEpisode {
   readonly expires: number;
   timer: number = -1;
   answered: boolean = false;
-  constructor(revision: string) {
+  constructor(revision: string, host: common.Context) {
+    this.host = host;
     this.revision = revision;
-    this.generation = generation('scam');
+    this.generation = autoBrowserGeneration();
     this.challenge = util.generateRandomUUID().replace(/-/g, '').toLowerCase();
     this.deadline = clock.getUptime(clock.TimeType.STARTUP) + LEASE_MS;
     this.expires = this.deadline + 30000;
@@ -59,7 +61,7 @@ function closeEpisode(): void {
 }
 
 function current(e: BrowserEpisode): boolean {
-  return episode === e && started && enabled('scam') && generation('scam') === e.generation &&
+  return episode === e && started && autoBrowserEnabled() && autoBrowserGeneration() === e.generation &&
     clock.getUptime(clock.TimeType.STARTUP) < e.deadline && safeScreen();
 }
 
@@ -75,10 +77,11 @@ function renew(e: BrowserEpisode): void {
 function ready(revision: string): void {
   if (seen.has(revision)) return;
   closeEpisode();
-  if (!started || !enabled('scam') || !safeScreen()) return;
+  const host = systemContext;
+  if (!host || !started || !autoBrowserEnabled() || !safeScreen()) return;
   seen.add(revision);
   if (seen.size > 64) seen.delete(Array.from(seen)[0]);
-  const e = new BrowserEpisode(revision);
+  const e = new BrowserEpisode(revision, host);
   episode = e;
   renew(e);
   const params: Record<string, Object> = {};
@@ -98,7 +101,7 @@ function ready(revision: string): void {
 }
 
 function receive(data: events.CommonEventData): void {
-  if (!enabled('scam') || !started) { closeEpisode(); return; }
+  if (!autoBrowserEnabled() || !started) { closeEpisode(); return; }
   const p = data.parameters as Record<string, Object>;
   if (!p || typeof p['revision'] !== 'string') return;
   const revision = p['revision'] as string;
@@ -116,7 +119,7 @@ function receive(data: events.CommonEventData): void {
     if (e.answered && Object.keys(p).length === 3) renew(e);
     return;
   }
-  if (data.event !== PREFIX + 'result' || e.answered || !context || Object.keys(p).length !== 6) return;
+  if (data.event !== PREFIX + 'result' || e.answered || Object.keys(p).length !== 6) return;
   const o = new ObservationV1();
   for (const field of ['urgency', 'credentialRequest', 'unusualPayment']) {
     const flag = p[field];
@@ -140,9 +143,8 @@ function receive(data: events.CommonEventData): void {
     return;
   }
   report('Supported browser page checked automatically. Warning requested.');
-  const host = context;
-  warningHost.presentDecision(host, decision, false, (): boolean => current(e),
-    (choice: string): Promise<string> => userChoice(host, choice),
+  warningHost.presentBrowserDecision(e.host, decision, (): boolean => current(e),
+    async (choice: string): Promise<string> => choice === 'verifySeparately' ? SAFE_NEXT_STEP : 'Warning dismissed.',
     (): void => { if (episode === e) closeEpisode(); });
 }
 
@@ -150,20 +152,25 @@ function release(sub: events.CommonEventSubscriber): void {
   try { events.unsubscribe(sub, () => {}); } catch { /* Service already disconnected. */ }
 }
 
-export function stopAutoBrowser(): void {
+function disconnect(): void {
   started = false;
   run++;
   closeEpisode();
-  context = undefined;
   seen.clear();
   for (const sub of subscriptions) release(sub);
   subscriptions = [];
 }
 
-export async function startAutoBrowser(host: common.UIAbilityContext): Promise<void> {
-  if (started || !enabled('scam')) return;
+export function stopAutoBrowser(): void {
+  systemContext = undefined;
+  disconnect();
+}
+
+export async function startAutoBrowser(host: common.Context): Promise<void> {
+  if (!autoBrowserEnabled()) return;
+  if (started) return;
+  systemContext = host;
   started = true;
-  context = host;
   const token = ++run;
   try {
     // OS-reserved lock/off signals can invalidate even when the peer dies before sending invalid.
@@ -188,7 +195,7 @@ export async function startAutoBrowser(host: common.UIAbilityContext): Promise<v
     report('Automatic checks are listening for the supported browser.');
   } catch {
     if (token === run) {
-      stopAutoBrowser();
+      disconnect();
       report('Automatic browser checks unavailable. You can still check shared or pasted text.');
     }
   }

@@ -11,7 +11,20 @@
       { "name": "ohos.permission.GET_NETWORK_INFO" },
       { "name": "ohos.permission.SYSTEM_FLOAT_WINDOW" },
       { "name": "ohos.permission.SET_TELEPHONY_STATE" },
+      { "name": "ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY" },
       { "name": "ohos.permission.ACCELEROMETER" }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "CalmGuardBrowserService",
+        "srcEntry": "./ets/accessibility/CalmGuardBrowserService.ets",
+        "label": "$string:browser_service_label",
+        "description": "$string:browser_service_description",
+        "type": "accessibility",
+        "metadata": [
+          { "name": "ohos.accessibleability", "resource": "$profile:browser_accessibility" }
+        ]
+      }
     ],
     "abilities": [
       {

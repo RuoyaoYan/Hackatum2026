@@ -19,7 +19,8 @@ const FLOAT_PERMISSION = 'ohos.permission.SYSTEM_FLOAT_WINDOW';
 class WarningSession {
   readonly id: number;
   readonly fixture: boolean;
-  readonly context: common.UIAbilityContext;
+  readonly context: common.Context;
+  readonly ui?: common.UIAbilityContext;
   decision: DecisionV1 = new DecisionV1();
   stillEnabled: () => boolean = () => false;
   action?: (choice: string) => Promise<string>;
@@ -31,10 +32,11 @@ class WarningSession {
   closingForHome: boolean = false;
   readyTimer: number = -1;
 
-  constructor(id: number, fixture: boolean, context: common.UIAbilityContext) {
+  constructor(id: number, fixture: boolean, context: common.Context, ui?: common.UIAbilityContext) {
     this.id = id;
     this.fixture = fixture;
     this.context = context;
+    this.ui = ui;
   }
 }
 
@@ -81,7 +83,7 @@ class WarningHost {
   }
 
   disableFeature(feature: string): void {
-    if (this.active?.decision.feature === feature) {
+    if (this.active?.decision.feature === feature && this.active.ui) {
       this.cancel('Protection disabled. Warning closed.');
     }
   }
@@ -89,7 +91,8 @@ class WarningHost {
   shutdown(): void {
     this.enabled = false;
     AppStorage.setOrCreate('wifiEnabled', false);
-    this.cancel('CalmGuard closed.');
+    // Browser sessions own their own lifecycle, including when UIAbility is absent.
+    if (!this.active || this.active.ui) this.cancel('CalmGuard closed.');
   }
 
   private cancel(message: string): void {
@@ -152,7 +155,7 @@ class WarningHost {
     if (!this.enabled || !this.foreground || this.active || this.editingVisit) {
       return;
     }
-    const session = new WarningSession(++this.sequence, fixture, context);
+    const session = new WarningSession(++this.sequence, fixture, context, context);
     session.decision.feature = 'wifi';
     const consent = generation('wifi');
     session.stillEnabled = (): boolean => this.enabled && generation('wifi') === consent;
@@ -179,6 +182,17 @@ class WarningHost {
   async presentDecision(context: common.UIAbilityContext, decision: DecisionV1, fixture: boolean,
       stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>,
       observedSessionClosed?: () => void): Promise<void> {
+    await this.present(context, context, decision, fixture, stillEnabled, onChoice, observedSessionClosed);
+  }
+
+  async presentBrowserDecision(context: common.Context, decision: DecisionV1, stillEnabled: () => boolean,
+      onChoice: (choice: string) => Promise<string>, onClosed: () => void): Promise<void> {
+    if (decision.feature !== 'scam') return;
+    await this.present(context, undefined, decision, false, stillEnabled, onChoice, onClosed);
+  }
+
+  private async present(context: common.Context, ui: common.UIAbilityContext | undefined, decision: DecisionV1, fixture: boolean,
+      stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>, observedSessionClosed?: () => void): Promise<void> {
     if (this.active || this.editingVisit) {
       status('Finish the current check first.');
       return;
@@ -193,7 +207,7 @@ class WarningHost {
       status('Quiet. No warning needed.');
       return;
     }
-    const session = new WarningSession(++this.sequence, fixture, context);
+    const session = new WarningSession(++this.sequence, fixture, context, ui);
     session.decision = decision;
     session.stillEnabled = stillEnabled;
     session.action = onChoice;
@@ -313,12 +327,13 @@ class WarningHost {
   }
 
   private async openDemoSettings(session: WarningSession): Promise<void> {
+    if (!session.ui) return;
     for (const bundle of ['com.ohos.settings', 'com.huawei.hmos.settings']) {
       if (this.active !== session || session.selecting) {
         return;
       }
       try {
-        await session.context.startAbility({ bundleName: bundle, abilityName: bundle + '.MainAbility' });
+        await session.ui.startAbility({ bundleName: bundle, abilityName: bundle + '.MainAbility' });
         return;
       } catch {
         // The target image determines which Settings bundle is installed.
@@ -361,11 +376,13 @@ class WarningHost {
         }
         return;
       }
+      const ui = session.ui;
+      if (!ui) return;
       if (choice === 'keepMobileData') {
         if (session.fixture) {
           this.cancel('Kept mobile data. Simulated visit dismissed.');
         } else {
-          const result = await declineWifiVisit(session.context);
+          const result = await declineWifiVisit(ui);
           if (this.active === session) {
             this.cancel(result);
           }
@@ -373,7 +390,7 @@ class WarningHost {
         return;
       }
       if (!session.fixture) {
-        const latest = await readOwnerWifiCheck(session.context, session.decision.generation,
+        const latest = await readOwnerWifiCheck(ui, session.decision.generation,
           session.decision.incidentId, true);
         if (this.active !== session) {
           return;
@@ -384,7 +401,7 @@ class WarningHost {
         }
       }
       // Invoke while the tap still belongs to the visible warning. The OS owns the settings change.
-      const opening = openWifiSettings(session.context);
+      const opening = openWifiSettings(ui);
       this.cancel('Opening Wi-Fi settings…');
       const result = await opening;
       if (this.sequence === id + 1 && session.stillEnabled() && !this.active) status(result);

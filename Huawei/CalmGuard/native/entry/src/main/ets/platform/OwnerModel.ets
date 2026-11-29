@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import preferences from '@ohos.data.preferences';
 import { CalmGuardModel, COOLDOWN_MS, DecideOptions, DecisionV1, evaluate, FeedbackV1, ObservationV1, OwnerProfile,
   RoutineRow } from '../integrated/CalmGuardModel';
-import { enabled, features, generation } from './ProtectionState';
+import { autoBrowserEnabled, autoBrowserGeneration, enabled, features, generation, loadProtections } from './ProtectionState';
 
 const OPTIONS = new DecideOptions();
 const STORE_KEY = 'aggregates_v1';
@@ -16,6 +16,7 @@ let automaticScamDecisions = new WeakSet<DecisionV1>();
 let lastOperableAutoScam = -COOLDOWN_MS;
 let shown: ObservationV1 | undefined;
 let shownDecision: DecisionV1 | undefined;
+let ownerInitialized = false;
 
 function decode(raw: preferences.ValueType): OwnerProfile {
   const clean = new OwnerProfile();
@@ -59,7 +60,7 @@ function clearShown(): void {
   AppStorage.setOrCreate('canRateWarning', false);
 }
 
-export function loadOwnerModel(context: common.UIAbilityContext): void {
+export function loadOwnerModel(context: common.Context): void {
   try {
     db = preferences.getPreferencesSync(context, { name: 'calmguard_owner' });
     model = new CalmGuardModel(decode(db.getSync(STORE_KEY, '')));
@@ -71,7 +72,14 @@ export function loadOwnerModel(context: common.UIAbilityContext): void {
   automaticScamDecisions = new WeakSet<DecisionV1>();
   lastOperableAutoScam = -COOLDOWN_MS;
   clearShown();
-  for (const feature of features) model.setEnabled(feature, enabled(feature));
+  for (const feature of features) model.setEnabled(feature, enabled(feature) || (feature === 'scam' && autoBrowserEnabled()));
+}
+
+export function initializeOwner(context: common.Context): void {
+  if (ownerInitialized) return;
+  loadProtections(context);
+  loadOwnerModel(context);
+  ownerInitialized = true;
 }
 
 function persist(): boolean {
@@ -87,10 +95,10 @@ function persist(): boolean {
   }
 }
 
-export function ownerProtectionChanged(feature: string): void {
-  model.setEnabled(feature, enabled(feature));
-  if (feature === 'scam') lastOperableAutoScam = -COOLDOWN_MS;
-  if (shown?.feature === feature) clearShown();
+export function ownerProtectionChanged(feature: string, systemChange: boolean = false): void {
+  model.setEnabled(feature, enabled(feature) || (feature === 'scam' && autoBrowserEnabled()));
+  if (systemChange) lastOperableAutoScam = -COOLDOWN_MS;
+  if (shown?.feature === feature && shownDecision && automaticScamDecisions.has(shownDecision) === systemChange) clearShown();
 }
 
 export function resetOwnerLearning(): void {
@@ -137,7 +145,8 @@ export function refreshWifiRoutine(o: ObservationV1, verifiedUses: number): void
 }
 
 export function ownerDecision(o: ObservationV1, revalidate: boolean = false, automaticScam: boolean = false): DecisionV1 {
-  if (!enabled(o.feature) || o.generation !== generation(o.feature)) {
+  const allowed = o.feature === 'scam' && automaticScam ? autoBrowserEnabled() : enabled(o.feature);
+  if (!allowed || o.generation !== (automaticScam ? autoBrowserGeneration() : generation(o.feature))) {
     const quiet = new DecisionV1();
     quiet.feature = o.feature;
     quiet.generation = o.generation;
@@ -167,7 +176,8 @@ export function ownerDecision(o: ObservationV1, revalidate: boolean = false, aut
 
 export function markOperable(decision: DecisionV1): void {
   const o = candidates.get(decision);
-  if (!o || !enabled(o.feature) || generation(o.feature) !== o.generation) return;
+  if (!o || !(automaticScamDecisions.has(decision) ? autoBrowserEnabled() : enabled(o.feature)) ||
+      (automaticScamDecisions.has(decision) ? autoBrowserGeneration() : generation(o.feature)) !== o.generation) return;
   candidates.delete(decision);
   clearShown();
   if (o.feature === 'scam') {
@@ -186,7 +196,8 @@ export function markOperable(decision: DecisionV1): void {
 
 export function canGiveFeedback(): boolean {
   return shown !== undefined && shownDecision !== undefined &&
-    enabled(shown.feature) && generation(shown.feature) === shown.generation;
+    (automaticScamDecisions.has(shownDecision) ? autoBrowserEnabled() : enabled(shown.feature)) &&
+    (automaticScamDecisions.has(shownDecision) ? autoBrowserGeneration() : generation(shown.feature)) === shown.generation;
 }
 
 export function giveFeedback(correct: boolean): boolean {

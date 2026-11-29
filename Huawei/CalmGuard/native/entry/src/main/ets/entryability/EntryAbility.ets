@@ -3,11 +3,10 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { warningHost } from '../warning/WarningHost';
 import { clearSharedText, offerSharedText } from '../platform/ManualTextCheck';
-import { enabled, loadProtections } from '../platform/ProtectionState';
+import { enabled } from '../platform/ProtectionState';
 import { navigationSignals } from '../platform/NavigationSignals';
 import { endCallCheck } from '../platform/CallChecks';
-import { loadOwnerModel } from '../platform/OwnerModel';
-import { startAutoBrowser, stopAutoBrowser } from '../platform/AutoBrowserCheck';
+import { initializeOwner } from '../platform/OwnerModel';
 import events from '@ohos.commonEventManager';
 
 export default class EntryAbility extends UIAbility {
@@ -21,9 +20,7 @@ export default class EntryAbility extends UIAbility {
   };
 
   onCreate(want: Want): void {
-    loadProtections(this.context);
-    loadOwnerModel(this.context);
-    if (enabled('scam')) startAutoBrowser(this.context);
+    initializeOwner(this.context);
     warningHost.setEnabled(enabled('wifi'), false);
     this.startPage = offerSharedText(want) ? 'pages/CheckText' : 'pages/FeatureChecks';
   }
@@ -79,7 +76,6 @@ export default class EntryAbility extends UIAbility {
       events.unsubscribe(this.screenEvents, () => {});
       this.screenEvents = undefined;
     }
-    stopAutoBrowser();
     this.windowStage = undefined;
     endCallCheck();
     clearSharedText();

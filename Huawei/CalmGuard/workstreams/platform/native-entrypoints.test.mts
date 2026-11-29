@@ -18,7 +18,7 @@ const commonListeners = new Map<EventFilter, (err: unknown, payload: EventPayloa
 const sent: Array<{ event: string, options: { bundleName: string, parameters: Record<string, unknown> } }> = [];
 let locked = false;
 let activeScreen = true;
-let browserWarning: { decision: { incidentId: string, kind: string }, current: () => boolean } | undefined;
+let presentedWarning: { decision: { incidentId: string, kind: string, mode: string, choices: string[] }, current: () => boolean } | undefined;
 let closedBrowser = 0;
 sdk.set('@ohos.commonEventManager', {
   createSubscriber: async (filter: EventFilter) => filter,
@@ -31,11 +31,14 @@ sdk.set('@ohos.commonEventManager', {
 sdk.set('@ohos.screenLock', { isLocked: () => locked });
 sdk.set('@ohos.power', { isActive: () => activeScreen });
 sdk.set('warning', {
-  presentDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string }, _fixture: boolean, current: () => boolean) => {
-    browserWarning = { decision, current };
+  presentDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] }, _fixture: boolean, current: () => boolean) => {
+    presentedWarning = { decision, current };
+  },
+  presentBrowserDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] }, current: () => boolean) => {
+    presentedWarning = { decision, current };
   },
   endIncident: (_feature: string, id: string) => {
-    if (browserWarning?.decision.incidentId === id) { closedBrowser++; browserWarning = undefined; }
+    if (presentedWarning?.decision.incidentId === id) { closedBrowser++; presentedWarning = undefined; }
   }
 });
 const net = { netId: 100 };
@@ -61,13 +64,28 @@ sdk.set('@ohos.data.preferences', { getPreferencesSync: () => ({
 Reflect.set(globalThis, 'calmGuardTestSdk', sdk);
 Reflect.set(globalThis, 'AppStorage', { setOrCreate: () => {} });
 const platform = new URL('../../native/entry/src/main/ets/platform/', import.meta.url);
+type Listener = (event: object) => void;
+const listeners = new Map<string, Listener>();
+const on = (name: string, listener: Listener) => listeners.set(name, listener);
+const off = (name: string, listener: Listener) => {
+  assert.equal(listeners.get(name), listener);
+  listeners.delete(name);
+};
+let classify!: (isEmergency: boolean) => void;
+sdk.set('@ohos.sensor', { on, off, SensorId: { PROXIMITY: 'proximity', ACCELEROMETER: 'motion' } });
+sdk.set('@ohos.telephony.call', {
+  on, off, isEmergencyPhoneNumber: () => new Promise<boolean>(resolve => { classify = resolve; }),
+  DetailedCallState: { CALL_STATUS_DIALING: 1, CALL_STATUS_ALERTING: 2 },
+  ConferenceState: { TEL_CONFERENCE_IDLE: 0 }, CallType: { TYPE_CS: 0, TYPE_IMS: 1 }
+});
 const moduleHooks = registerHooks({
   resolve(specifier, context, next) {
-    if (sdk.has(specifier) || ['@kit.AbilityKit', '@kit.PerformanceAnalysisKit', './NativeChoices',
+    if (sdk.has(specifier) || ['@kit.AccessibilityKit', '@kit.AbilityKit', '@kit.PerformanceAnalysisKit', './NativeChoices',
       '../warning/WarningHost'].includes(specifier)) return { url: 'mock:' + specifier, shortCircuit: true };
     if (specifier === './WifiVisits') return { url: new URL('WifiVisits.ts', platform).href, shortCircuit: true };
-    if (specifier === './ProtectionState') return { url: new URL('ProtectionState.ets', platform).href, shortCircuit: true };
-    if (specifier === './OwnerModel') return { url: new URL('OwnerModel.ets', platform).href, shortCircuit: true };
+    if (specifier === '../platform/AutoBrowserCheck') return { url: new URL('AutoBrowserCheck.ets', platform).href, shortCircuit: true };
+    if (specifier === './ProtectionState' || specifier === '../platform/ProtectionState') return { url: new URL('ProtectionState.ets', platform).href, shortCircuit: true };
+    if (specifier === './OwnerModel' || specifier === '../platform/OwnerModel') return { url: new URL('OwnerModel.ets', platform).href, shortCircuit: true };
     if (specifier === '../integrated/ScamCheck') return { url: new URL('../scam/ets/ScamCheck.ets', import.meta.url).href, shortCircuit: true };
     if (specifier === '../integrated/CalmGuardModel') return {
       url: new URL('../profile/ets/CalmGuardModel.ets', import.meta.url).href, shortCircuit: true
@@ -75,9 +93,13 @@ const moduleHooks = registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
+    if (url === 'mock:@kit.AccessibilityKit') return { format: 'module', source: 'export class AccessibilityExtensionAbility { context = {} }', shortCircuit: true };
     if (url === 'mock:@kit.AbilityKit') return { format: 'module', source: 'export const common = {}', shortCircuit: true };
     if (url === 'mock:@kit.PerformanceAnalysisKit') return { format: 'module', source: 'export const hilog = { info() {} }', shortCircuit: true };
-    if (url === 'mock:./NativeChoices') return { format: 'module', source: 'export const userChoice = async () => ""', shortCircuit: true };
+    if (url === 'mock:./NativeChoices') return {
+      format: 'module', source: 'export const userChoice = async () => ""; export const openPhone = async () => "Requested Phone."',
+      shortCircuit: true
+    };
     if (url === 'mock:../warning/WarningHost') return {
       format: 'module', source: 'export const warningHost = globalThis.calmGuardTestSdk.get("warning")', shortCircuit: true
     };
@@ -94,7 +116,9 @@ const adapter = await import(new URL('WifiCheck.ets', platform).href);
 const manual = await import(new URL('ManualTextCheck.ets', platform).href);
 const settings = await import(new URL('ProtectionState.ets', platform).href);
 const owner = await import(new URL('OwnerModel.ets', platform).href);
+const { default: BrowserService } = await import(new URL('../accessibility/CalmGuardBrowserService.ets', platform).href);
 const automatic = await import(new URL('AutoBrowserCheck.ets', platform).href);
+const call = await import(new URL('CallChecks.ets', platform).href);
 moduleHooks.deregister();
 Reflect.deleteProperty(globalThis, 'calmGuardTestSdk');
 
@@ -261,6 +285,17 @@ test('cooperative automatic checks authenticate the sender, match revisions and 
   owner.loadOwnerModel({});
   owner.resetOwnerLearning();
   await automatic.startAutoBrowser({});
+  assert.equal(commonListeners.size, 0, 'legacy manual opt-in cannot start automatic protection');
+  settings.setProtectionEnabled({}, 'scam', false);
+  const service = new BrowserService();
+  service.onConnect();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settings.autoBrowserEnabled(), true);
+  assert.equal(commonListeners.size, 2, 'cold Settings connection registers one lock and one browser listener');
+  owner.initializeOwner({});
+  service.onConnect();
+  assert.equal(commonListeners.size, 2, 'opening the app and repeating connection leaves the same listeners');
+  assert.equal(settings.enabled('scam'), false);
   const rev = 'a'.repeat(32);
   publish(prefix + 'ready', { revision: rev }, 'some.other.browser');
   locked = true;
@@ -280,14 +315,14 @@ test('cooperative automatic checks authenticate the sender, match revisions and 
   publish(prefix + 'result', { ...result, rawText: 'disallowed' });
   publish(prefix + 'result', { ...result, generation: -1 });
   publish(prefix + 'result', { ...result, revision: 'b'.repeat(32) });
-  assert.equal(browserWarning, undefined);
+  assert.equal(presentedWarning, undefined);
   publish(prefix + 'result', result);
-  assert.equal(browserWarning?.decision.kind, 'warning');
-  assert.ok(browserWarning?.current());
+  assert.equal(presentedWarning?.decision.kind, 'warning');
+  assert.ok(presentedWarning?.current());
   publish(prefix + 'invalid', { revision: rev });
   assert.equal(closedBrowser, 1);
   publish(prefix + 'result', result);
-  assert.equal(browserWarning, undefined);
+  assert.equal(presentedWarning, undefined);
   publish(prefix + 'ready', { revision: 'b'.repeat(32) });
   publish(prefix + 'result', { ...result, ...sent[1].options.parameters });
   publish('usual.event.SCREEN_LOCKED', {});
@@ -296,6 +331,61 @@ test('cooperative automatic checks authenticate the sender, match revisions and 
   publish(prefix + 'result', { ...result, ...sent[2].options.parameters });
   await new Promise(resolve => setTimeout(resolve, 2550));
   assert.equal(closedBrowser, 3, 'lost browser cannot retain a warning without visible heartbeats');
-  automatic.stopAutoBrowser();
+  const last = 'd'.repeat(32);
+  publish(prefix + 'ready', { revision: last });
+  publish(prefix + 'result', { ...result, ...sent[3].options.parameters });
+  const wasCurrent = presentedWarning!.current;
+  const generation = settings.autoBrowserGeneration();
+  settings.setProtectionEnabled({}, 'scam', true);
+  owner.ownerProtectionChanged('scam');
+  assert.equal(settings.autoBrowserGeneration(), generation);
+  assert.equal(wasCurrent(), true, 'manual switch cannot invalidate the OS session');
+  service.onDisconnect();
+  assert.equal(wasCurrent(), false);
+  assert.equal(closedBrowser, 4);
+  assert.equal(settings.enabled('scam'), true);
+  assert.equal(settings.autoBrowserEnabled(), false);
   assert.equal(commonListeners.size, 0);
+  await automatic.startAutoBrowser({});
+  publish(prefix + 'ready', { revision: 'e'.repeat(32) });
+  assert.equal(sent.length, 4, 'OS disconnect ends automatic work even when manual remains enabled');
+});
+
+test('the emulator call observer withdraws the advisory on answer and discards a delayed emergency lookup', async () => {
+  const dialing = { accountNumber: '2025550147', callId: 4, accountId: 0, isEcc: false,
+    callType: 0, conferenceState: 0, callState: 1 };
+  settings.setProtectionEnabled({}, 'outgoingCall', true);
+  owner.ownerProtectionChanged('outgoingCall');
+  const start = () => {
+    call.beginCallCheck({}, 'outgoingCall', settings.generation('outgoingCall'), () => true, () => {}, true);
+    listeners.get('proximity')!({ distance: 0 });
+    listeners.get('motion')!({ x: 0, y: 0, z: -9.8 });
+    listeners.get('callDetailsChange')!(dialing);
+  };
+  try {
+    start();
+    classify(false);
+    await Promise.resolve();
+    assert.equal(presentedWarning?.decision.kind, 'warning');
+    assert.equal(presentedWarning?.decision.mode, 'advisory');
+    assert.deepEqual(presentedWarning?.decision.choices, ['keepCall', 'openCallControls']);
+    listeners.get('callDetailsChange')!({ ...dialing, callState: 3 });
+    assert.equal(presentedWarning, undefined);
+    assert.equal(listeners.size, 0);
+
+    start();
+    listeners.get('callDetailsChange')!({ ...dialing, callId: 5 });
+    classify(false);
+    await Promise.resolve();
+    assert.equal(presentedWarning, undefined);
+    assert.equal(listeners.size, 0);
+
+    start();
+    classify(true);
+    await Promise.resolve();
+    assert.equal(presentedWarning, undefined);
+    assert.equal(listeners.size, 0);
+  } finally {
+    call.endCallCheck();
+  }
 });

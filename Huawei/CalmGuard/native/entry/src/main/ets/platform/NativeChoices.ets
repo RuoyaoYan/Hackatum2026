@@ -8,13 +8,25 @@ import { enabled, generation } from './ProtectionState';
 
 export async function openWifiSettings(context: common.UIAbilityContext): Promise<string> {
   const consent = generation('wifi');
-  if (!enabled('wifi')) return 'Wi-Fi request cancelled.';
+  const allowed = (): boolean => enabled('wifi') && generation('wifi') === consent &&
+    power.isActive() && !screenLock.isLocked();
+  if (!allowed()) return 'Wi-Fi request cancelled.';
+  if (deviceInfo.productModel === 'ohos') {
+    try {
+      // The OEM Settings app publishes this exact Want for its WLAN launcher shortcut.
+      await context.startAbility({ bundleName: 'com.ohos.settings', moduleName: 'phone',
+        abilityName: 'com.ohos.settings.MainAbility', parameters: { shortcutUri: 'wifi_entry' } });
+      return 'Requested WLAN in Settings.';
+    } catch {
+      if (!allowed()) return 'Wi-Fi request cancelled.';
+    }
+  }
   try {
     if (await settings.openNetworkManagerSettings(context)) return 'Requested Wi-Fi settings.';
   } catch {
     // Some images expose WLAN through the ordinary Settings ability.
   }
-  if (!enabled('wifi') || generation('wifi') !== consent || !power.isActive() || screenLock.isLocked()) {
+  if (!allowed()) {
     return 'Wi-Fi request cancelled.';
   }
   const bundle = deviceInfo.productModel === 'ADY-AL00' ? 'com.huawei.hmos.settings' : 'com.ohos.settings';
