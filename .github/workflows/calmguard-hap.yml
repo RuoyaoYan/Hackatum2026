@@ -1,0 +1,78 @@
+name: Build CalmGuard HAPs for Oniro
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/calmguard-hap.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # The practice browser stages its pinned template from Git history.
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Configure the toolchain directories
+        run: |
+          printf 'ONIRO_SDK_ROOT_DIR=%s/calmguard-sdk\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'ONIRO_CMD_TOOLS_PATH=%s/calmguard-cmd-tools\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Install Oniro App Builder and Full SDK
+        env:
+          FULL_SDK_URL: https://cidownload.openharmony.cn/version/Master_Version/OpenHarmony_6.0.0.49/20260225_043115/version-Master_Version-OpenHarmony_6.0.0.49-20260225_043115-ohos-sdk-full_6.0-Release.tar.gz
+        run: |
+          java -version
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends aria2
+          npm install --global --no-audit --no-fund @oniroproject/oniro-app@0.23.0
+          archive="$RUNNER_TEMP/calmguard-full-sdk.tar.gz"
+          aria2c --split=12 --max-connection-per-server=12 --min-split-size=32M \
+            --file-allocation=none --dir="$RUNNER_TEMP" --out="${archive##*/}" "$FULL_SDK_URL"
+          oniro-app sdk install --from-archive "$archive"
+          rm "$archive"
+      - name: Install and report the Linux command-line tools
+        env:
+          CLI_URL: https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-5.1.0.840.zip
+        run: |
+          archive="$RUNNER_TEMP/calmguard-cmd-tools.zip"
+          aria2c --split=12 --max-connection-per-server=12 --min-split-size=32M \
+            --file-allocation=none --dir="$RUNNER_TEMP" --out="${archive##*/}" "$CLI_URL"
+          oniro-app cmdtools install --from-zip "$archive"
+          rm "$archive"
+          oniro-app cmdtools status
+          oniro-app sdk list
+      - name: Stage, build and verify both packages
+        run: |
+          app="$RUNNER_TEMP/calmguard-app"
+          browser="$RUNNER_TEMP/calmguard-browser"
+          output="$RUNNER_TEMP/calmguard-output"
+          node Huawei/CalmGuard/workstreams/platform/stage-native.mjs "$app"
+          node Huawei/CalmGuard/workstreams/platform/browser-fixture/stage.mjs "$browser"
+          mkdir "$output"
+          oniro-app sign --apl system_basic --app-feature hos_system_app \
+            --acls ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY \
+            --app-privilege-capabilities AllowAppUsePrivilegeExtension "$app"
+          oniro-app build --module entry "$app"
+          oniro-app sign "$browser"
+          oniro-app build --module entry "$browser"
+          signed=entry/build/default/outputs/default/entry-default-signed.hap
+          cp "$app/$signed" "$output/CalmGuard-Oniro.hap"
+          cp "$browser/$signed" "$output/CalmGuard-Practice-Browser-Oniro.hap"
+          cd "$output"
+          oniro-app app verify CalmGuard-Oniro.hap
+          oniro-app app verify CalmGuard-Practice-Browser-Oniro.hap
+          sha256sum CalmGuard-Oniro.hap CalmGuard-Practice-Browser-Oniro.hap > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: calmguard-oniro-haps
+          path: ${{ runner.temp }}/calmguard-output
+          if-no-files-found: error
