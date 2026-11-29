@@ -30,6 +30,11 @@ const sent: Array<{ event: string, options: { bundleName: string, parameters: Re
 let locked = false;
 let activeScreen = true;
 let relayBrowserEvents = false;
+let uptimeMs = 100;
+let pauseBrowserConstruction: Promise<void> | undefined;
+let pauseBrowserInput: Promise<void> | undefined;
+let pauseBrowserAcknowledgement: Promise<void> | undefined;
+let constructingBrowser: (() => boolean) | undefined;
 let presentedWarning: { decision: { incidentId: string, kind: string, mode: string, choices: string[] }, current: () => boolean } | undefined;
 let closedBrowser = 0;
 const practiceBrowser = 'org.hackatum.calmguard.browserfixture';
@@ -77,9 +82,21 @@ sdk.set('warning', {
     presentedWarning = { decision, current };
   },
   presentBrowserDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] },
-      current: () => boolean, _choose: unknown, close: () => void, confirmForeground: () => Promise<boolean>) => {
-    if (await confirmForeground() && current()) presentedWarning = { decision, current };
-    else close();
+      current: () => boolean, _choose: unknown, close: () => void, confirmForeground: () => Promise<boolean>,
+      confirmInput?: (acknowledged: boolean) => Promise<boolean>) => {
+    constructingBrowser = current;
+    if (pauseBrowserConstruction) await pauseBrowserConstruction;
+    if (await confirmForeground() && current()) {
+      if (pauseBrowserInput) await pauseBrowserInput;
+      if ((!confirmInput || await confirmInput(false)) && current()) {
+        if (pauseBrowserAcknowledgement) await pauseBrowserAcknowledgement;
+        if ((!confirmInput || await confirmInput(true)) && current()) {
+          presentedWarning = { decision, current };
+          return;
+        }
+      }
+    }
+    close();
   },
   endIncident: (_feature: string, id: string) => {
     if (presentedWarning?.decision.incidentId === id) { closedBrowser++; presentedWarning = undefined; }
@@ -98,7 +115,7 @@ sdk.set('@ohos.net.connection', {
   })
 });
 sdk.set('@ohos.wifiManager', { isWifiActive: () => radio });
-sdk.set('@ohos.systemDateTime', { TimeType: { STARTUP: 0 }, getUptime: () => 100 });
+sdk.set('@ohos.systemDateTime', { TimeType: { STARTUP: 0 }, getUptime: () => uptimeMs });
 sdk.set('@ohos.util', { generateRandomUUID: () => '22221111-1111-1111-1111-111111111111' });
 sdk.set('@ohos.deviceInfo', { productModel: 'ohos' });
 const servicePreferenceCache = new Map<string, Map<string, unknown>>();
@@ -585,6 +602,148 @@ test('a later page-end can retry an unreadable document and reach the native war
     sent.splice(start);
     scopes.splice(scopeStart);
     closedBrowser = previousClosed;
+  }
+});
+
+test('slow automatic warning waits for fresh browser proof and restores the short live lease', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const advance = async (ms: number) => {
+    uptimeMs += ms;
+    t.mock.timers.tick(ms);
+    await settle();
+  };
+  const service = new BrowserService();
+  const start = sent.length;
+  const scopeStart = scopes.length;
+  const previousClosed = closedBrowser;
+  const prefix = 'org.hackatum.calmguard.auto.';
+  const peer = practiceBrowser;
+  const begin = async (revision: string) => {
+    let finish!: () => void;
+    pauseBrowserConstruction = new Promise<void>(resolve => { finish = resolve; });
+    const initial = sent.length;
+    dispatchCommonEvent(prefix + 'ready', { revision }, peer);
+    const challenge = sent[initial];
+    assert.equal(challenge.event, prefix + 'challenge');
+    const session = challenge.options.parameters;
+    dispatchCommonEvent(prefix + 'result', {
+      ...session, urgency: 'yes', credentialRequest: 'yes', unusualPayment: 'yes',
+    }, peer);
+    await settle();
+    return { finish, session };
+  };
+  uptimeMs = 100;
+  try {
+    settings.setProtectionEnabled({}, 'scam', true);
+    owner.ownerProtectionChanged('scam');
+    owner.loadOwnerModel({});
+    owner.resetOwnerLearning();
+    service.onConnect();
+    await settle();
+
+    const slow = await begin('6'.repeat(32));
+    await advance(3800);
+    assert.ok(constructingBrowser?.(), 'a 3.8 s hidden window build remains eligible');
+    slow.finish();
+    await settle();
+    assert.equal(presentedWarning, undefined, 'a slow build cannot show on expired browser proof');
+    dispatchCommonEvent(prefix + 'visible', { ...slow.session, challenge: 'b'.repeat(32) }, peer);
+    await settle();
+    assert.equal(presentedWarning, undefined, 'a wrong challenge cannot release a hidden warning');
+    dispatchCommonEvent(prefix + 'visible', slow.session, peer);
+    await settle();
+    assert.equal(presentedWarning?.decision.kind, 'warning');
+    await advance(2499);
+    assert.ok(presentedWarning?.current());
+    await advance(1);
+    assert.equal(presentedWarning, undefined, 'the operational card still expires after 2.5 s without proof');
+
+    const layout = await begin('5'.repeat(32));
+    let finishInput!: () => void;
+    pauseBrowserInput = new Promise<void>(resolve => { finishInput = resolve; });
+    layout.finish();
+    await settle();
+    await advance(3800);
+    finishInput();
+    await settle();
+    assert.equal(presentedWarning, undefined, 'measured controls still wait for fresh proof before accepting input');
+    dispatchCommonEvent(prefix + 'visible', layout.session, peer);
+    await settle();
+    assert.equal(presentedWarning?.decision.kind, 'warning');
+    dispatchCommonEvent(prefix + 'invalid', { revision: '5'.repeat(32) }, peer);
+    pauseBrowserInput = undefined;
+    assert.equal(presentedWarning, undefined);
+
+    const lateButtons = await begin('a'.repeat(32));
+    let buttonsVisible!: () => void;
+    pauseBrowserAcknowledgement = new Promise<void>(resolve => { buttonsVisible = resolve; });
+    lateButtons.finish();
+    await settle();
+    await advance(3800);
+    assert.ok(constructingBrowser?.(), 'touchable area alone does not end preparation before button acknowledgement');
+    buttonsVisible();
+    await settle();
+    assert.equal(presentedWarning, undefined, 'button acknowledgement still waits for fresh proof');
+    dispatchCommonEvent(prefix + 'visible', lateButtons.session, peer);
+    await settle();
+    assert.equal(presentedWarning?.decision.kind, 'warning');
+    dispatchCommonEvent(prefix + 'invalid', { revision: 'a'.repeat(32) }, peer);
+    pauseBrowserAcknowledgement = undefined;
+    assert.equal(presentedWarning, undefined);
+
+    const gone = await begin('7'.repeat(32));
+    await advance(3800);
+    gone.finish();
+    await settle();
+    dispatchCommonEvent(prefix + 'invalid', { revision: '7'.repeat(32) }, peer);
+    dispatchCommonEvent(prefix + 'visible', gone.session, peer);
+    await settle();
+    assert.equal(presentedWarning, undefined, 'page invalidation still closes an unfinished presentation');
+    assert.equal(constructingBrowser?.(), false);
+
+    const lockedOut = await begin('4'.repeat(32));
+    await advance(3800);
+    lockedOut.finish();
+    await settle();
+    locked = true;
+    dispatchCommonEvent('usual.event.SCREEN_LOCKED', {}, 'system');
+    locked = false;
+    dispatchCommonEvent(prefix + 'visible', lockedOut.session, peer);
+    await settle();
+    assert.equal(presentedWarning, undefined, 'locking revokes a hidden presentation immediately');
+
+    const away = await begin('8'.repeat(32));
+    await advance(3800);
+    away.finish();
+    await settle();
+    foregroundBundle = 'some.other.browser';
+    dispatchCommonEvent(prefix + 'visible', away.session, peer);
+    await settle();
+    assert.equal(presentedWarning, undefined, 'fresh event cannot substitute for an OS foreground proof');
+    foregroundBundle = peer;
+
+    const capped = await begin('9'.repeat(32));
+    await advance(6000);
+    capped.finish();
+    dispatchCommonEvent(prefix + 'visible', capped.session, peer);
+    await settle();
+    assert.equal(constructingBrowser?.(), false, 'an unfinished window expires at the fixed preparation cap');
+    assert.equal(presentedWarning, undefined);
+  } finally {
+    pauseBrowserConstruction = undefined;
+    pauseBrowserInput = undefined;
+    pauseBrowserAcknowledgement = undefined;
+    constructingBrowser = undefined;
+    locked = false;
+    foregroundBundle = peer;
+    service.onDisconnect();
+    settings.setProtectionEnabled({}, 'scam', false);
+    owner.ownerProtectionChanged('scam');
+    sent.splice(start);
+    scopes.splice(scopeStart);
+    closedBrowser = previousClosed;
+    uptimeMs = 100;
   }
 });
 

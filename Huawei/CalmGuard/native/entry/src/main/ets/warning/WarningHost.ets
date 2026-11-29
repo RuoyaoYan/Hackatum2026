@@ -25,6 +25,8 @@ class WarningSession {
   stillEnabled: () => boolean = () => false;
   action?: (choice: string) => Promise<string>;
   onClosed?: () => void;
+  confirmBrowserInput?: (acknowledged: boolean) => Promise<boolean>;
+  acknowledgingBrowser: boolean = false;
   floating?: window.Window;
   shown: boolean = false;
   operable: boolean = false;
@@ -188,14 +190,15 @@ class WarningHost {
   }
 
   async presentBrowserDecision(context: common.Context, decision: DecisionV1, stillEnabled: () => boolean,
-      onChoice: (choice: string) => Promise<string>, onClosed: () => void, confirmForeground: () => Promise<boolean>): Promise<void> {
+      onChoice: (choice: string) => Promise<string>, onClosed: () => void, confirmForeground: () => Promise<boolean>,
+      confirmInput: (acknowledged: boolean) => Promise<boolean>): Promise<void> {
     if (decision.feature !== 'scam') return;
-    await this.present(context, undefined, decision, false, stillEnabled, onChoice, onClosed, confirmForeground);
+    await this.present(context, undefined, decision, false, stillEnabled, onChoice, onClosed, confirmForeground, confirmInput);
   }
 
   private async present(context: common.Context, ui: common.UIAbilityContext | undefined, decision: DecisionV1, fixture: boolean,
       stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>, observedSessionClosed?: () => void,
-      confirmForeground?: () => Promise<boolean>): Promise<void> {
+      confirmForeground?: () => Promise<boolean>, confirmInput?: (acknowledged: boolean) => Promise<boolean>): Promise<void> {
     if (this.active || this.editingVisit) {
       status('Finish the current check first.');
       return;
@@ -215,6 +218,7 @@ class WarningHost {
     session.stillEnabled = stillEnabled;
     session.action = onChoice;
     session.onClosed = observedSessionClosed;
+    session.confirmBrowserInput = confirmInput;
     this.active = session;
     try {
       await this.show(session, confirmForeground);
@@ -330,7 +334,12 @@ class WarningHost {
       floating.setTouchableAreas([{ left: left, top: top, width: width, height: height }]);
       if (session.activatingInput) return;
       session.activatingInput = true;
-      floating.setWindowTouchable(true).then(() => {
+      floating.setWindowTouchable(true).then(async () => {
+        if (this.active !== session) return;
+        if (session.confirmBrowserInput && !(await session.confirmBrowserInput(false))) {
+          if (this.active === session) this.cancel('Automatic warning cancelled because the browser check is no longer current.');
+          return;
+        }
         if (this.active === session && floating.isWindowShowing() && floating.getWindowProperties().touchable) {
           session.storage?.set('hostAcceptsInput', true);
         }
@@ -356,14 +365,22 @@ class WarningHost {
 
   acknowledge(id: number, decision: WarningDecision): void {
     const session = this.match(id, decision);
-    if (!session) {
+    if (!session || !session.floating || !session.shown || session.operable || session.acknowledgingBrowser) return;
+    if (session.confirmBrowserInput) {
+      session.acknowledgingBrowser = true;
+      session.confirmBrowserInput(true).then((accepted: boolean) => {
+        if (this.active !== session) return;
+        if (accepted) this.finishAcknowledgement(session);
+        else this.cancel('Automatic warning cancelled because the browser check is no longer current.');
+      }).catch((error: BusinessError) => this.failed(session, error));
       return;
     }
+    this.finishAcknowledgement(session);
+  }
+
+  private finishAcknowledgement(session: WarningSession): void {
     const floating = session.floating;
-    if (!floating || !session.shown || session.operable) {
-      return;
-    }
-    if (!session.stillEnabled() || !this.granted(session) || !floating.isWindowShowing() ||
+    if (!floating || !session.stillEnabled() || !this.granted(session) || !floating.isWindowShowing() ||
       !floating.getWindowProperties().touchable) {
       this.cancel('Warning closed because its controls were unavailable.');
       return;

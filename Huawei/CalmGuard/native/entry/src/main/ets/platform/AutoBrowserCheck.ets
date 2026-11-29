@@ -17,6 +17,7 @@ import { warningHost } from '../warning/WarningHost';
 const PREFIX = 'org.hackatum.calmguard.auto.';
 export const BROWSER_PEER = 'org.hackatum.calmguard.browserfixture';
 const LEASE_MS = 2500;
+const PREPARATION_MS = 6000;
 const CUE_FIELDS: string[] = ['urgency', 'credentialRequest', 'unusualPayment'];
 const RESULT_FIELDS = [...BROWSER_SESSION_FIELDS, ...CUE_FIELDS];
 let run = 0;
@@ -35,6 +36,8 @@ class BrowserEpisode {
   readonly expires: number;
   timer: number = -1;
   answered: boolean = false;
+  preparingUntil: number = 0;
+  waitForPresence?: (present: boolean) => void;
   constructor(revision: string, host: common.Context) {
     this.host = host;
     this.revision = revision;
@@ -60,21 +63,63 @@ function closeEpisode(): void {
   episode = undefined;
   if (!old) return;
   clearTimeout(old.timer);
+  releasePresence(old, false);
   warningHost.endIncident('scam', old.incident(), old.generation);
+}
+
+function cutoff(e: BrowserEpisode): number {
+  return e.preparingUntil || e.deadline;
 }
 
 function current(e: BrowserEpisode): boolean {
   return episode === e && started && autoBrowserEnabled() && autoBrowserGeneration() === e.generation &&
-    clock.getUptime(clock.TimeType.STARTUP) < e.deadline && safeScreen();
+    clock.getUptime(clock.TimeType.STARTUP) < cutoff(e) && safeScreen();
+}
+
+function fresh(e: BrowserEpisode): boolean {
+  return clock.getUptime(clock.TimeType.STARTUP) < e.deadline;
+}
+
+function armExpiry(e: BrowserEpisode): void {
+  clearTimeout(e.timer);
+  const now = clock.getUptime(clock.TimeType.STARTUP);
+  const until = cutoff(e);
+  e.timer = setTimeout(() => {
+    if (episode === e && cutoff(e) === until) closeEpisode();
+  }, Math.max(0, until - now));
+}
+
+function releasePresence(e: BrowserEpisode, present: boolean): void {
+  const pending = e.waitForPresence;
+  e.waitForPresence = undefined;
+  if (pending) pending(present);
 }
 
 function renew(e: BrowserEpisode): void {
-  clearTimeout(e.timer);
-  const now = clock.getUptime(clock.TimeType.STARTUP);
-  e.deadline = Math.min(now + LEASE_MS, e.expires);
-  e.timer = setTimeout(() => {
-    if (episode === e) closeEpisode();
-  }, Math.max(0, e.deadline - now));
+  e.deadline = Math.min(clock.getUptime(clock.TimeType.STARTUP) + LEASE_MS, e.expires);
+  armExpiry(e);
+  releasePresence(e, true);
+}
+
+function waitUntilFresh(e: BrowserEpisode): Promise<boolean> {
+  if (!current(e)) return Promise.resolve(false);
+  if (fresh(e)) return Promise.resolve(true);
+  // Display and input readiness are sequential. Only a new heartbeat or revocation can finish this wait.
+  return new Promise<boolean>((resolve) => { e.waitForPresence = resolve; });
+}
+
+async function canShow(e: BrowserEpisode, confirmForeground: () => Promise<boolean>): Promise<boolean> {
+  if (!(await waitUntilFresh(e)) || !(await confirmForeground())) return false;
+  return current(e) && fresh(e);
+}
+
+async function confirmInput(e: BrowserEpisode, acknowledged: boolean): Promise<boolean> {
+  if (!(await waitUntilFresh(e)) || !current(e) || !fresh(e)) return false;
+  if (acknowledged) {
+    e.preparingUntil = 0;
+    armExpiry(e);
+  }
+  return true;
 }
 
 function ready(revision: string): void {
@@ -149,10 +194,14 @@ function receive(data: events.CommonEventData, confirmForeground: () => Promise<
     closeEpisode();
     return;
   }
+  // Layout has a fixed budget. The grace authorizes preparation only, not a stale display or input.
+  e.preparingUntil = Math.min(clock.getUptime(clock.TimeType.STARTUP) + PREPARATION_MS, e.expires);
+  armExpiry(e);
   report('Supported browser page checked automatically. Warning requested.');
   warningHost.presentBrowserDecision(e.host, decision, (): boolean => current(e),
     async (choice: string): Promise<string> => choice === 'verifySeparately' ? SAFE_NEXT_STEP : 'Warning dismissed.',
-    (): void => { if (episode === e) closeEpisode(); }, confirmForeground);
+    (): void => { if (episode === e) closeEpisode(); }, () => canShow(e, confirmForeground),
+    (acknowledged: boolean) => confirmInput(e, acknowledged));
 }
 
 function release(sub: events.CommonEventSubscriber): void {
