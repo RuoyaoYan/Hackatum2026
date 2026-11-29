@@ -29,7 +29,6 @@ class WarningSession {
   shown: boolean = false;
   operable: boolean = false;
   selecting: boolean = false;
-  closingForHome: boolean = false;
   readyTimer: number = -1;
 
   constructor(id: number, fixture: boolean, context: common.Context, ui?: common.UIAbilityContext) {
@@ -68,8 +67,7 @@ class WarningHost {
 
   setForeground(value: boolean): void {
     this.foreground = value;
-    if (!value && (this.editingVisit || (this.active && !this.active.floating && !this.active.onClosed &&
-        !this.active.closingForHome))) {
+    if (!value && (this.editingVisit || (this.active && !this.active.floating && !this.active.onClosed))) {
       this.cancel('Check cancelled when CalmGuard left the foreground.');
     }
   }
@@ -249,7 +247,7 @@ class WarningHost {
     }
     session.floating = floating;
     floating.on('windowEvent', (event: window.WindowEventType) => {
-      if (this.active === session && !session.closingForHome && (event === window.WindowEventType.WINDOW_HIDDEN ||
+      if (this.active === session && (event === window.WindowEventType.WINDOW_HIDDEN ||
         event === window.WindowEventType.WINDOW_DESTROYED)) {
         this.cancel('Warning closed because its window was lost.');
       }
@@ -305,7 +303,7 @@ class WarningHost {
 
   lost(id: number, decision: WarningDecision): void {
     const session = this.match(id, decision);
-    if (session && !session.closingForHome) {
+    if (session) {
       this.cancel('Warning closed because its controls were lost.');
     }
   }
@@ -367,18 +365,6 @@ class WarningHost {
         return;
       }
       if (session.action) {
-        if (choice === 'goHome') {
-          // Destroying a focused float restores the app below it. Finish that transition before minimizing apps.
-          session.closingForHome = true;
-          session.operable = false;
-          await session.floating.destroyWindow();
-          session.floating = undefined;
-          if (this.active !== session) return;
-          if (!session.stillEnabled() || !this.granted(session)) {
-            this.cancel('Home request cancelled.');
-            return;
-          }
-        }
         const result = await session.action(choice);
         if (this.active === session) {
           this.cancel(result);

@@ -8,6 +8,11 @@ export interface WarningDecision {
   choices: readonly string[];
 }
 
+export interface WarningGuidance {
+  message: string;
+  firstLabel: string;
+}
+
 const labels: Map<string, string> = new Map([
   ['keepCall', 'Keep call'], ['endCall', 'End call'], ['openCallControls', 'Open call controls'],
   ['turnOnWifi', 'Open Wi-Fi settings'], ['useKnownWifi', 'Open Wi-Fi settings'],

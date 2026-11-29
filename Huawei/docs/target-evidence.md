@@ -21,6 +21,8 @@ The same two-app interaction was recorded on the signed 8eb4d8d build. **Already
 
 On the same build we also tapped **Open Wi-Fi settings** and **Go to Home** in separate fixture warnings over stock Settings. Each choice closed its card. The foreground window and visible controls still belonged to the previously open Settings Accessibility shortcut picker. The WLAN control and launcher were not reached in these trials.
 
+Genuine in-app navigation on 8eb4d8d also reached the model. The first measured Back stayed quiet. A second Back during the repeated page cycle produced one live warning. Tapping **Go to Home** closed it and left the CalmGuard overview in front. The owner feedback was saved. The platform now offers the system Home gesture as guidance and labels the Oniro Wi-Fi action **Open Settings**.
+
 ### System Accessibility entry
 
 At [8eb4d8d](https://github.com/RuoyaoYan/Hackatum2026/commit/8eb4d8d6a08587f2c3268ef384dc97127671f6e8), system Accessibility consent controls automatic scam checks. The separate in-app switch controls pasted or shared text. The service requests zero accessibility content and gesture capabilities. All 60 Node 24 tests and the Windows and macOS PR checks passed.

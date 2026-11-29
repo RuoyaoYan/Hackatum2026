@@ -1,7 +1,9 @@
 import { DecisionV1 } from '../integrated/CalmGuardModel';
-import { WarningDecision } from '../integrated/warnings/CardCopy';
+import { WarningDecision, WarningGuidance } from '../integrated/warnings/CardCopy';
 import { DecisionCard } from '../integrated/warnings/WarningCard';
 import { warningHost } from '../warning/WarningHost';
+import { HOME_GESTURE, WLAN_GUIDE } from '../platform/NativeChoices';
+import deviceInfo from '@ohos.deviceInfo';
 
 // The host creates a new window and LocalStorage for every feature, incident and generation.
 @Entry({ useSharedStorage: true })
@@ -21,6 +23,15 @@ struct WarningOverlay {
     };
   }
 
+  private guidance(): WarningGuidance | undefined {
+    const first = this.decision.choices[0];
+    if (first === 'goHome') return { message: HOME_GESTURE, firstLabel: 'Use Home gesture' };
+    if ((first === 'turnOnWifi' || first === 'useKnownWifi') && deviceInfo.productModel === 'ohos') {
+      return { message: WLAN_GUIDE, firstLabel: 'Open Settings' };
+    }
+    return undefined;
+  }
+
   build() {
     Scroll() {
       Column() {
@@ -30,6 +41,7 @@ struct WarningOverlay {
           .padding(4)
         DecisionCard({
           decision: this.cardDecision(), hostAcceptsInput: this.hostAcceptsInput,
+          guidance: this.guidance(),
           onOperable: (record: WarningDecision) => warningHost.acknowledge(this.warningId, record),
           onChoice: (record: WarningDecision, choice: string) => warningHost.choose(this.warningId, record, choice),
           onLost: (record: WarningDecision) => warningHost.lost(this.warningId, record)

@@ -1,10 +1,12 @@
 import { common } from '@kit.AbilityKit';
-import { display, window } from '@kit.ArkUI';
 import { settings } from '@kit.BasicServicesKit';
 import deviceInfo from '@ohos.deviceInfo';
 import power from '@ohos.power';
 import screenLock from '@ohos.screenLock';
 import { enabled, generation } from './ProtectionState';
+
+export const HOME_GESTURE = 'Swipe up from the bottom edge to go Home. If you see a Home button, tap it.';
+export const WLAN_GUIDE = 'In Settings, choose WLAN to pick a network. You can also stay on mobile data.';
 
 export async function openWifiSettings(context: common.UIAbilityContext): Promise<string> {
   const consent = generation('wifi');
@@ -16,13 +18,16 @@ export async function openWifiSettings(context: common.UIAbilityContext): Promis
       // The OEM Settings app publishes this exact Want for its WLAN launcher shortcut.
       await context.startAbility({ bundleName: 'com.ohos.settings', moduleName: 'phone',
         abilityName: 'com.ohos.settings.MainAbility', parameters: { shortcutUri: 'wifi_entry' } });
-      return 'Requested WLAN in Settings.';
+      return 'Settings requested. On the main Settings page, choose WLAN.';
     } catch {
       if (!allowed()) return 'Wi-Fi request cancelled.';
     }
   }
   try {
-    if (await settings.openNetworkManagerSettings(context)) return 'Requested Wi-Fi settings.';
+    if (await settings.openNetworkManagerSettings(context)) {
+      return deviceInfo.productModel === 'ohos' ? 'Settings requested. On the main Settings page, choose WLAN.' :
+        'Wi-Fi settings requested.';
+    }
   } catch {
     // Some images expose WLAN through the ordinary Settings ability.
   }
@@ -55,8 +60,7 @@ export async function userChoice(context: common.UIAbilityContext, choice: strin
     case 'useKnownWifi':
       return openWifiSettings(context);
     case 'goHome':
-      await window.minimizeAll(display.getDefaultDisplaySync().id);
-      return 'Home requested.';
+      return HOME_GESTURE;
     case 'openCallControls':
     case 'callBack':
       return openPhone(context);

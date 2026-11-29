@@ -1,4 +1,4 @@
-import { WarningDecision, cardTitle, cardMessage, choiceLabel } from './CardCopy'
+import { WarningDecision, WarningGuidance, cardTitle, cardMessage, choiceLabel } from './CardCopy'
 
 // Mount one card per incident. The platform host owns input readiness and teardown.
 @Component
@@ -49,6 +49,7 @@ export struct DecisionCard {
     version: 1, kind: 'quiet', feature: 'wifi', incidentId: 'idle', generation: 0, mode: 'none', choices: []
   }
   @Prop @Watch('updateReadiness') hostAcceptsInput: boolean = false
+  guidance?: WarningGuidance
   onOperable: (decision: WarningDecision) => void = () => {}
   onChoice: (decision: WarningDecision, choice: string) => void = () => {}
   onLost: (decision: WarningDecision) => void = () => {}
@@ -81,8 +82,8 @@ export struct DecisionCard {
       this.decision.choices.length === 2 && cardTitle(this.decision.feature) &&
       choiceLabel(this.decision.choices[0]) && choiceLabel(this.decision.choices[1])) {
       WarningCard({
-        title: cardTitle(this.decision.feature), message: cardMessage(this.decision.feature),
-        first: choiceLabel(this.decision.choices[0]), second: choiceLabel(this.decision.choices[1]),
+        title: cardTitle(this.decision.feature), message: this.guidance?.message ?? cardMessage(this.decision.feature),
+        first: this.guidance?.firstLabel ?? choiceLabel(this.decision.choices[0]), second: choiceLabel(this.decision.choices[1]),
         onVisibility: (both: boolean) => { this.visibleControls = both; this.updateReadiness() },
         onChoice: (index: number) => {
           if (this.finished || !this.hostAcceptsInput) return
