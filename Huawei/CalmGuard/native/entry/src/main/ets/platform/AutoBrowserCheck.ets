@@ -9,7 +9,7 @@ import clock from '@ohos.systemDateTime';
 import deviceInfo from '@ohos.deviceInfo';
 import { ObservationV1 } from '../integrated/CalmGuardModel';
 import { autoBrowserEnabled, autoBrowserGeneration } from './ProtectionState';
-import { ownerDecision } from './OwnerModel';
+import { ownerDecision, refreshBrowserOwnerProfile } from './OwnerModel';
 import { SAFE_NEXT_STEP } from '../integrated/ScamCheck';
 import { warningHost } from '../warning/WarningHost';
 
@@ -136,6 +136,7 @@ function receive(data: events.CommonEventData, confirmForeground: () => Promise<
   o.atMs = clock.getUptime(clock.TimeType.STARTUP);
   o.facts['method'] = 'text';
   o.facts['nativeWarning'] = 'unknown';
+  if (!refreshBrowserOwnerProfile(e.host)) { closeEpisode(); return; }
   const decision = ownerDecision(o, false, true);
   if (decision.kind !== 'warning') {
     report('Supported browser page checked automatically. No warning.');
@@ -166,7 +167,8 @@ export function stopAutoBrowser(): void {
   disconnect();
 }
 
-export async function startAutoBrowser(host: common.Context, confirmForeground: () => Promise<boolean>): Promise<void> {
+export async function startAutoBrowser(host: common.Context, confirmForeground: () => Promise<boolean>,
+    confirmConsent: () => boolean): Promise<void> {
   if (!autoBrowserEnabled()) return;
   if (started) return;
   systemContext = host;
@@ -190,7 +192,7 @@ export async function startAutoBrowser(host: common.Context, confirmForeground: 
     events.subscribe(peer, (error: BusinessError, data: events.CommonEventData) => {
       if (token !== run) return;
       if ((error && error.code) || !data) { closeEpisode(); return; }
-      receive(data, confirmForeground);
+      if (confirmConsent()) receive(data, confirmForeground);
     });
     report('Automatic checks are listening for the supported browser.');
   } catch {

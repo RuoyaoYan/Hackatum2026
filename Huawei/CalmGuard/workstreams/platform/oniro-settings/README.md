@@ -34,7 +34,7 @@ Expected output is `product/phone/build/default/outputs/default/phone-default-un
 
 1. Install the matching CalmGuard development HAP. Open **Settings → Accessibility → Senior Mode**. Find the CalmGuard section both before Senior Mode setup and after enabling Senior Mode.
 2. Tap **CalmGuard protection settings**. Confirm that the five controls open and persist. Return to Senior Mode.
-3. Tap **Enable automatic browser checks**, then cancel. Confirm the service is still off. Repeat and confirm. Check that the Settings action becomes **Disable automatic browser checks** and that the cooperating browser can trigger a check with the relevant app choice enabled.
+3. Tap **Enable automatic browser checks**, then cancel. Confirm the service is still off. Repeat and confirm. Check that the Settings action becomes **Disable automatic browser checks** when the system publishes the enabled state. Open the CalmGuard choices and return to Senior Mode. Confirm the action still reflects the system state and that the cooperating browser can trigger a check with the relevant app choice enabled.
 4. Disable the service in Senior Mode and verify checks stop. Reopen Settings and confirm it reads the disabled state. Verify the stock Senior Mode and Enlarge display controls are still usable.
 
 The patch applied cleanly against the Oniro release mirror and the vendor’s pinned Settings fork. Offline verification of `Settings.hap` from the Oniro 7.0.0.39 emulator image succeeded, including its code signature. The two certificates in its signing chain match the vendor build inputs. Its provision profile matches the one in the pinned Settings fork byte for byte. Live UI verification requires an authorized development image.

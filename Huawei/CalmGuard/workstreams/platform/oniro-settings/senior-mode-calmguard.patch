@@ -36,7 +36,7 @@ diff --git a/product/phone/src/main/ets/Setting/Accessibility/eldercare/view/Cal
 new file mode 100644
 --- /dev/null
 +++ b/product/phone/src/main/ets/Setting/Accessibility/eldercare/view/CalmGuardSettingsLink.ets
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,197 @@
 +/*
 + * Copyright (c) CalmGuard contributors 2026. All rights reserved.
 + * Licensed under the Apache License, Version 2.0 (the "License");
@@ -55,6 +55,7 @@ new file mode 100644
 +import { common } from '@kit.AbilityKit';
 +import accessibility from '@ohos.accessibility';
 +import config from '@ohos.accessibility.config';
++import window from '@ohos.window';
 +import { LogUtil } from '@ohos/settings.common/src/main/ets/utils/LogUtil';
 +
 +const TAG: string = 'CalmGuardSettingsLink';
@@ -74,22 +75,69 @@ new file mode 100644
 +  @State private busy: boolean = false;
 +  @State private error: boolean = false;
 +
++  private mounted: boolean = false;
++  private refreshVersion: number = 0;
++  private hostStage: window.WindowStage | undefined;
++  private readonly enabledListChanged = (): void => { void this.refresh(); };
++  private readonly hostStageChanged = (event: window.WindowStageEventType): void => {
++    if (event === window.WindowStageEventType.SHOWN) {
++      void this.refresh();
++    }
++  };
++
 +  aboutToAppear(): void {
++    this.mounted = true;
++    try {
++      config.on('enabledAccessibilityExtensionListChange', this.enabledListChanged);
++    } catch {
++      LogUtil.warn(TAG + ': could not observe accessibility service changes');
++    }
++    try {
++      const host = this.getUIContext().getHostContext() as common.UIAbilityContext;
++      this.hostStage = host.windowStage;
++      this.hostStage.on('windowStageEvent', this.hostStageChanged);
++    } catch {
++      LogUtil.warn(TAG + ': could not observe Settings foreground changes');
++    }
 +    void this.refresh();
 +  }
 +
++  aboutToDisappear(): void {
++    this.mounted = false;
++    this.refreshVersion++;
++    try {
++      config.off('enabledAccessibilityExtensionListChange', this.enabledListChanged);
++    } catch {
++      LogUtil.warn(TAG + ': could not stop observing accessibility service changes');
++    }
++    try {
++      this.hostStage?.off('windowStageEvent', this.hostStageChanged);
++    } catch {
++      LogUtil.warn(TAG + ': could not stop observing Settings foreground changes');
++    }
++    this.hostStage = undefined;
++  }
++
 +  private async refresh(): Promise<void> {
-+    this.ready = false;
++    if (!this.mounted) {
++      return;
++    }
++    const version = ++this.refreshVersion;
 +    try {
 +      const installed = await accessibility.getAccessibilityExtensionList('all', 'install');
 +      const enabled = await accessibility.getAccessibilityExtensionList('all', 'enable');
++      if (!this.mounted || version !== this.refreshVersion) {
++        return;
++      }
 +      this.installed = installed.some((service: accessibility.AccessibilityAbilityInfo) =>
 +        service.id === SERVICE && !service.needHide);
 +      this.serviceEnabled = enabled.some((service: accessibility.AccessibilityAbilityInfo) => service.id === SERVICE);
 +      this.ready = true;
 +    } catch {
-+      this.error = true;
-+      LogUtil.error(TAG + ': could not read accessibility service state');
++      if (this.mounted && version === this.refreshVersion) {
++        this.error = true;
++        LogUtil.error(TAG + ': could not read accessibility service state');
++      }
 +    }
 +  }
 +
@@ -139,12 +187,24 @@ new file mode 100644
 +      } else {
 +        await config.disableAbility(SERVICE);
 +      }
++      // The system can acknowledge the request before publishing the new enabled list.
++      for (let attempt = 0; this.mounted && attempt < 12; attempt++) {
++        await this.refresh();
++        if (this.serviceEnabled === enable) {
++          return;
++        }
++        await new Promise<void>((resolve) => { setTimeout(resolve, 200); });
++      }
 +    } catch {
-+      this.error = true;
-+      LogUtil.error(TAG + ': could not change accessibility service state');
++      if (this.mounted) {
++        this.error = true;
++        LogUtil.error(TAG + ': could not change accessibility service state');
++        await this.refresh();
++      }
 +    } finally {
-+      await this.refresh();
-+      this.busy = false;
++      if (this.mounted) {
++        this.busy = false;
++      }
 +    }
 +  }
 +
