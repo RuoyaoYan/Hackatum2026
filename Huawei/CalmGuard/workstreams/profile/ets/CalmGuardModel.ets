@@ -240,6 +240,13 @@ function familyPolicy(o: ObservationV1): Policy {
   if (f['direction'] !== 'incoming' || !yes(f['selectedFamily'])) {
     return fixedPolicy(p, quietGate('not an incoming call from a selected family contact', 'continue', 'insufficientEvidence'));
   }
+  if (f['disconnectCause'] === 'missed') {
+    p.warnReason = 'missedFamilyCall';
+    p.terms.push(new Term('confirmed unanswered call from the selected family contact', 6));
+    p.evidenceOk = true;
+    p.evidenceNote = 'the call record confirms an unanswered incoming family call';
+    return p;
+  }
   if (f['disconnectCause'] !== 'localReject') {
     return fixedPolicy(p, quietGate('the owner did not reject it locally', 'continue', 'insufficientEvidence'));
   }

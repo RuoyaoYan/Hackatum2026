@@ -183,6 +183,13 @@ function familyPolicy(o: Obs<'familyCallback'>): Policy {
   if (f.direction !== 'incoming' || !yes(f.selectedFamily)) {
     return noPolicy(quietGate('not an incoming call from a selected family contact', 'continue'), warn, quiet);
   }
+  if (f.disconnectCause === 'missed') {
+    return {
+      terms: [{ label: 'confirmed unanswered call from the selected family contact', points: 6 }],
+      evidenceOk: true, evidenceNote: 'the call record confirms an unanswered incoming family call',
+      warn: { ...warn, reason: 'missedFamilyCall' }, quiet, usesRoutine: false,
+    };
+  }
   if (f.disconnectCause !== 'localReject') {
     return noPolicy(quietGate('the owner did not reject it locally', 'continue'), warn, quiet);
   }

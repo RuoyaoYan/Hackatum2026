@@ -19,7 +19,7 @@ struct WarningOverlay {
     return {
       version: this.decision.version, feature: this.decision.feature, kind: this.decision.kind,
       generation: this.decision.generation, incidentId: this.decision.incidentId,
-      mode: this.decision.mode, choices: this.decision.choices
+      mode: this.decision.mode, choices: this.decision.choices, reasons: this.decision.reasons
     };
   }
 

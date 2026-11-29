@@ -95,7 +95,7 @@ export function benignTrace(count: number, seed = 2026): ObservationV1[] {
       }
       case 'familyCallback':
         out.push(observe(fixtures.remoteHangup.observation as Of<'familyCallback'>, id, at,
-          { disconnectCause: pick(['missed', 'remoteEnd', 'localReject'] as const), mistouch: 'no', unusualAction: pick(['yes', 'no'] as const) }));
+          { disconnectCause: pick(['unknown', 'remoteEnd', 'localReject'] as const), mistouch: 'no', unusualAction: pick(['yes', 'no'] as const) }));
         break;
     }
   }

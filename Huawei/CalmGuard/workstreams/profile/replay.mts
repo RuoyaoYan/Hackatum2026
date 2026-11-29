@@ -30,6 +30,8 @@ export const sharedCases = (): LabeledCase[] => [
   { name: 'urgent notice only', observation: scam({ credentialRequest: 'no' }), help: false },
   { name: 'native warning already showing', observation: scam({ nativeWarning: 'yes' }), help: false },
   { name: 'mistaken decline of a family call', observation: family({}), help: true },
+  { name: 'confirmed unanswered selected family call', observation: family({ disconnectCause: 'missed', mistouch: 'unknown' }), help: true },
+  { name: 'unanswered unselected caller', observation: family({ selectedFamily: 'no', disconnectCause: 'missed' }), help: false },
   { name: 'family call ended by the caller', observation: family({ disconnectCause: 'remoteEnd' }), help: false },
   { name: 'deliberate decline, no mistouch', observation: family({ mistouch: 'no' }), help: false },
 ];

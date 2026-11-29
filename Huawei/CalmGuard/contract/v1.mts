@@ -64,7 +64,7 @@ export const choices = {
 export type Choice = typeof choices[Feature][number];
 export const reasonCodes = [
   'pocketEvidence', 'usualWifiHere', 'knownNetworkAvailable', 'twoUnusualSigns',
-  'multipleScamCues', 'mistakenLocalDecline', 'emergencyExempt', 'insufficientEvidence',
+  'multipleScamCues', 'mistakenLocalDecline', 'missedFamilyCall', 'emergencyExempt', 'insufficientEvidence',
   'nativeHandled', 'routinePrefersMobile', 'disabled',
 ] as const;
 export type Reason = typeof reasonCodes[number];

@@ -326,7 +326,7 @@ export struct DecisionCard {
       this.decision.choices.length === 2 && cardTitle(this.decision.feature) &&
       choiceLabel(this.decision.choices[0]) && choiceLabel(this.decision.choices[1])) {
       WarningCard({
-        title: cardTitle(this.decision.feature),
+        title: cardTitle(this.decision.feature, this.decision.reasons),
         message: this.guidance?.message ?? cardMessage(this.decision.feature),
         first: guidedLabels(this.decision.choices, this.guidance)[0],
         second: guidedLabels(this.decision.choices, this.guidance)[1],

@@ -6,6 +6,7 @@ export interface WarningDecision {
   generation: number;
   mode: string;
   choices: readonly string[];
+  reasons?: readonly string[];
 }
 
 // Optional platform-provided advisory copy. It never changes the choice IDs.
@@ -42,7 +43,10 @@ const messages: Map<string, string> = new Map([
   ['familyCallback', 'Open Phone to call back, or dismiss this warning.']
 ]);
 
-export function cardTitle(feature: string): string { return titles.get(feature) ?? ''; }
+export function cardTitle(feature: string, reasons?: readonly string[]): string {
+  if (feature === 'familyCallback' && reasons?.includes('missedFamilyCall')) return 'You missed a call from your selected family contact.';
+  return titles.get(feature) ?? '';
+}
 export function cardMessage(feature: string): string { return messages.get(feature) ?? ''; }
 export function choiceLabel(choice: string): string { return labels.get(choice) ?? ''; }
 
