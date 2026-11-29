@@ -1,16 +1,29 @@
-// Manual "Check this screen" on the emulator. Reads the active window's accessibility text, keeps it in
-// memory for one call, and returns only the coarse v1 scam facts. Never opens a link. System app only:
-// the API 20 accessibility calls below need ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY.
-import { AccessibilityElement, AccessibilityEventInfo, AccessibilityExtensionAbility } from '@kit.AccessibilityKit';
+// "Check this screen" on the emulator, manual and opt-in automatic. Reads the active window's
+// accessibility text, keeps it in memory for one call, and returns only the coarse v1 scam facts.
+// Never opens a link. System app only: the API 20 accessibility calls below need
+// ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY. Automatic checks are event driven: browser page
+// events re-arm a settle timer, nothing runs while idle, and screen off, lock, window change or
+// opt-out cancel pending work.
+import {
+  AccessibilityElement, AccessibilityEventInfo, AccessibilityEventType, AccessibilityExtensionAbility,
+} from '@kit.AccessibilityKit';
 import { Want } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
 import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { CHECK_EVENT, DETAIL_PARAM, HEADLINE_PARAM, OWN_BUNDLE, TARGET } from '../common/Events';
-import { CheckResult, ScamFacts, ScamScreenCheck, ScreenReader, ScreenState, SurfaceStats, collectLines } from '../scam/ScamCheck';
+import {
+  CHECK_EVENT, DETAIL_PARAM, HEADLINE_PARAM, OPTIN_EVENT, OPTIN_KEY, OWN_BUNDLE, PREFS_NAME, TARGET,
+} from '../common/Events';
+import {
+  CheckResult, CheckScheduler, ScamFacts, ScamScreenCheck, ScreenReader, ScreenState, SETTLE_MS, SurfaceStats,
+  collectLines,
+} from '../scam/ScamCheck';
 
 const DOMAIN: number = 0x5c41;
 const TAG: string = 'CalmGuardScam';
 const MAX_NODES: number = 600;
+const SCREEN_OFF: string = 'usual.event.SCREEN_OFF';
+const SCREEN_LOCKED: string = 'usual.event.SCREEN_LOCKED';
 
 class LinesReader implements ScreenReader {
   private text: string | null;
@@ -20,6 +33,7 @@ class LinesReader implements ScreenReader {
 }
 
 class CheckLog {
+  trigger: string = '';
   surface: string = '';
   bundle: string = '';
   skipped: string | null = null;
@@ -54,11 +68,24 @@ function countCues(facts: ScamFacts): number {
   return n;
 }
 
+function isNavigation(type: AccessibilityEventType): boolean {
+  return type === AccessibilityEventType.TYPE_PAGE_OPEN || type === AccessibilityEventType.TYPE_PAGE_STATE_UPDATE
+    || type === AccessibilityEventType.TYPE_WINDOW_ACTIVE;
+}
+
+function isContentChange(type: AccessibilityEventType): boolean {
+  return isNavigation(type) || type === AccessibilityEventType.TYPE_PAGE_CONTENT_UPDATE;
+}
+
 export default class ScamA11yExtension extends AccessibilityExtensionAbility {
   private check: ScamScreenCheck = new ScamScreenCheck('native');
-  private subscriber: commonEventManager.CommonEventSubscriber | null = null;
+  private scheduler: CheckScheduler = new CheckScheduler(SETTLE_MS);
+  private subscribers: commonEventManager.CommonEventSubscriber[] = [];
   private started: boolean = false;
+  private automatic: boolean = false;
   private manualCount: number = 0;
+  private navigation: number = 0;
+  private timerId: number = -1;
   private lastNodes: number = 0;
 
   onConnect(): void { this.start('onConnect'); }
@@ -67,48 +94,127 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
   onAccessibilityDisconnect(): void { this.stop(); }
 
   onAccessibilityEventInfo(event: AccessibilityEventInfo): void {
-    // Coverage log: event type and app only, never content.
     const target: AccessibilityElement | undefined = event.target;
     const bundle: string = target !== undefined && target.bundleName !== undefined ? target.bundleName : 'unknown';
     hilog.debug(DOMAIN, TAG, 'event type=%{public}d bundle=%{public}s', event.eventType, bundle);
+    if (!this.automatic || !isContentChange(event.eventType)) return;
+    const nowMs: number = Date.now();
+    if (surfaceFor(bundle) !== 'browser') {
+      if (event.eventType === AccessibilityEventType.TYPE_WINDOW_ACTIVE && bundle !== 'unknown') {
+        this.scheduler.cancel('windowChange', nowMs);
+        this.clearTimer();
+      }
+      return;
+    }
+    if (isNavigation(event.eventType)) this.navigation++;
+    const state: ScreenState = new ScreenState();
+    state.target = TARGET;
+    state.surface = 'browser';
+    state.automaticOptIn = true;
+    state.safeLocalOcrAvailable = false;
+    state.revisionId = 'auto-' + this.navigation;
+    this.scheduler.contentChanged(state, nowMs);
+    this.armTimer();
   }
 
   private start(source: string): void {
     if (this.started) return;
     this.started = true;
-    hilog.info(DOMAIN, TAG, 'connected via %{public}s', source);
-    // Only this app's own button may trigger a read, so other apps cannot make the service read the screen.
-    const info: commonEventManager.CommonEventSubscribeInfo = { events: [CHECK_EVENT], publisherBundleName: OWN_BUNDLE };
+    this.loadOptIn();
+    hilog.info(DOMAIN, TAG, 'connected via %{public}s automatic=%{public}s', source, String(this.automatic));
+    // Only this app's own controls may trigger a read or change the opt-in.
+    this.subscribe([CHECK_EVENT, OPTIN_EVENT], OWN_BUNDLE);
+    this.subscribe([SCREEN_OFF, SCREEN_LOCKED], '');
+  }
+
+  private stop(): void {
+    for (const sub of this.subscribers) commonEventManager.unsubscribe(sub);
+    this.subscribers = [];
+    this.clearTimer();
+    this.started = false;
+  }
+
+  private subscribe(events: string[], publisher: string): void {
+    const info: commonEventManager.CommonEventSubscribeInfo = { events: events };
+    if (publisher.length > 0) info.publisherBundleName = publisher;
     commonEventManager.createSubscriber(info).then((sub: commonEventManager.CommonEventSubscriber) => {
-      this.subscriber = sub;
-      commonEventManager.subscribe(sub, (err: BusinessError) => {
+      this.subscribers.push(sub);
+      commonEventManager.subscribe(sub, (err: BusinessError, data: commonEventManager.CommonEventData) => {
         if (err) {
-          hilog.error(DOMAIN, TAG, 'check event error %{public}d', err.code);
+          hilog.error(DOMAIN, TAG, 'event error %{public}d', err.code);
           return;
         }
-        this.runManualCheck();
+        this.onCommonEvent(data.event);
       });
     }).catch((err: BusinessError) => {
       hilog.error(DOMAIN, TAG, 'subscribe failed %{public}d', err.code);
     });
   }
 
-  private stop(): void {
-    if (this.subscriber !== null) {
-      commonEventManager.unsubscribe(this.subscriber);
-      this.subscriber = null;
+  private onCommonEvent(name: string): void {
+    const nowMs: number = Date.now();
+    if (name === CHECK_EVENT) {
+      this.manualCount++;
+      const state: ScreenState = new ScreenState();
+      state.target = TARGET;
+      state.automaticOptIn = false;
+      state.safeLocalOcrAvailable = false;
+      state.revisionId = 'manual-' + this.manualCount;
+      this.runCheck(state, 'manual');
+    } else if (name === OPTIN_EVENT) {
+      const was: boolean = this.automatic;
+      this.loadOptIn();
+      if (was && !this.automatic) {
+        this.scheduler.cancel('optOut', nowMs);
+        this.clearTimer();
+      }
+      hilog.info(DOMAIN, TAG, 'automatic=%{public}s', String(this.automatic));
+    } else if (name === SCREEN_OFF) {
+      this.scheduler.cancel('screenOff', nowMs);
+      this.clearTimer();
+    } else if (name === SCREEN_LOCKED) {
+      this.scheduler.cancel('locked', nowMs);
+      this.clearTimer();
     }
-    this.started = false;
   }
 
-  private async runManualCheck(): Promise<void> {
+  private loadOptIn(): void {
+    try {
+      const options: preferences.Options = { name: PREFS_NAME };
+      preferences.removePreferencesFromCacheSync(this.context, options);
+      const store: preferences.Preferences = preferences.getPreferencesSync(this.context, options);
+      this.automatic = store.getSync(OPTIN_KEY, false) as boolean;
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'opt-in unreadable %{public}d', err.code);
+      this.automatic = false;
+    }
+  }
+
+  private armTimer(): void {
+    this.clearTimer();
+    this.timerId = setTimeout(() => this.onSettled(), SETTLE_MS + 50);
+  }
+
+  private clearTimer(): void {
+    if (this.timerId !== -1) {
+      clearTimeout(this.timerId);
+      this.timerId = -1;
+    }
+  }
+
+  private onSettled(): void {
+    this.timerId = -1;
+    const due: ScreenState | null = this.scheduler.due(Date.now());
+    if (due === null) {
+      if (this.scheduler.hasPending()) this.armTimer();
+      return;
+    }
+    this.runCheck(due, 'automatic');
+  }
+
+  private async runCheck(state: ScreenState, trigger: string): Promise<void> {
     const startedMs: number = Date.now();
-    this.manualCount++;
-    const state: ScreenState = new ScreenState();
-    state.target = TARGET;
-    state.automaticOptIn = false;
-    state.safeLocalOcrAvailable = false;
-    state.revisionId = 'manual-' + this.manualCount;
     let text: string | null = null;
     let bundle: string = 'unknown';
     this.lastNodes = 0;
@@ -122,11 +228,13 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
     }
     state.surface = surfaceFor(bundle);
     state.protection = bundle === OWN_BUNDLE || bundle.indexOf('systemui') >= 0 ? 'protected' : 'clear';
-    const result: CheckResult = this.check.check(state, 'manual', new LinesReader(text), startedMs);
+    const result: CheckResult = this.check.check(state, trigger, new LinesReader(text), startedMs);
     text = null;
-    const log: CheckLog = this.describe(result, state.surface, bundle, Date.now() - startedMs);
-    hilog.info(DOMAIN, TAG, 'manual check %{public}s', JSON.stringify(log));
-    this.showResult(log);
+    const log: CheckLog = this.describe(result, trigger, state.surface, bundle, Date.now() - startedMs);
+    hilog.info(DOMAIN, TAG, '%{public}s check %{public}s', trigger, JSON.stringify(log));
+    // A manual check always answers. An automatic check speaks up only when several cues agree,
+    // which is the profile model's evidence gate; the integrated app asks the model itself.
+    if (trigger === 'manual' || (log.skipped === null && log.cues >= 2)) this.showResult(log);
   }
 
   private async collectWindowText(root: AccessibilityElement): Promise<string[]> {
@@ -172,8 +280,9 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
     return out;
   }
 
-  private describe(result: CheckResult, surface: string, bundle: string, latencyMs: number): CheckLog {
+  private describe(result: CheckResult, trigger: string, surface: string, bundle: string, latencyMs: number): CheckLog {
     const log: CheckLog = new CheckLog();
+    log.trigger = trigger;
     log.surface = surface;
     log.bundle = bundle;
     log.skipped = result.skipped;

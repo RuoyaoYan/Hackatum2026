@@ -1,5 +1,6 @@
 import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
-import { CHECK_EVENT } from '../common/Events';
+import { preferences } from '@kit.ArkData';
+import { CHECK_EVENT, OPTIN_EVENT, OPTIN_KEY, PREFS_NAME } from '../common/Events';
 import { SAFE_NEXT_STEP } from '../scam/ScamCheck';
 
 @Entry
@@ -8,6 +9,25 @@ struct Index {
   @StorageLink('scamHeadline') headline: string = 'No screen checked yet.';
   @StorageLink('scamDetail') detail: string = '';
   @State status: string = 'Tap the button, then switch to the screen you want to check.';
+  @State automatic: boolean = false;
+
+  aboutToAppear(): void {
+    const store: preferences.Preferences = preferences.getPreferencesSync(getContext(this), { name: PREFS_NAME });
+    this.automatic = store.getSync(OPTIN_KEY, false) as boolean;
+  }
+
+  private setAutomatic(on: boolean): void {
+    this.automatic = on;
+    const store: preferences.Preferences = preferences.getPreferencesSync(getContext(this), { name: PREFS_NAME });
+    store.putSync(OPTIN_KEY, on);
+    store.flush((err: BusinessError) => {
+      if (err) {
+        this.status = 'The setting could not be saved (' + err.code + ').';
+        return;
+      }
+      commonEventManager.publish(OPTIN_EVENT, () => {});
+    });
+  }
 
   build() {
     Column({ space: 20 }) {
@@ -28,6 +48,14 @@ struct Index {
             });
           }, 3000);
         })
+      Row({ space: 12 }) {
+        Text('Check browser pages automatically')
+          .fontSize(20)
+          .layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.automatic })
+          .onChange((isOn: boolean) => this.setAutomatic(isOn))
+      }
+      .width('100%')
       Text(this.headline)
         .fontSize(24)
         .fontWeight(FontWeight.Medium)

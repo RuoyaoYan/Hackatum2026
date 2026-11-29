@@ -32,3 +32,7 @@ Check the system identity: `hdc -t 127.0.0.1:55555 shell bm dump -n org.hackatum
 5. Repeat with `payment-reminder.html`. Watch the log with `hdc -t 127.0.0.1:55555 shell hilog -T CalmGuardScam`. It contains facts, counts and app names, never page text.
 
 Expected: the urgent payment page shows three cues and "Several scam signs found"; the reminder shows none and "No clear scam signs found". Both use method `text` with zero OCR captures. Record each run in [`../EVIDENCE.md`](../EVIDENCE.md) as **emulator**, with the build, API level, signing state and the logged facts.
+
+## Automatic checks (opt-in)
+
+Turn on **Check browser pages automatically** in the app, then open the two pages in the browser without tapping anything. Browser page events re-arm a 1.5 s settle timer; when the page is quiet the service reads it once. It shows the warning only when two or more cues agree, so the urgent payment page warns and the reminder stays silent (its check still appears in the log as `automatic check` with zero cues). Switching app, turning the screen off, locking or turning the setting off cancels pending work. No timer runs while nothing changes. Which page events the browser actually sends is logged as `event type=… bundle=…`; record that list with the result, since the docs do not specify it.
