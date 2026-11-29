@@ -4,6 +4,7 @@ import screenLock from '@ohos.screenLock';
 import systemDateTime from '@ohos.systemDateTime';
 import { util } from '@kit.ArkTS';
 import { analyzeText, MIN_LETTERS, readableLetters } from './integrated/ScamCheck';
+import { BROWSER_SESSION_FIELDS, hasBrowserEventFields } from './BrowserEventFields';
 
 const CALMGUARD: string = 'org.hackatum.calmguard.wifi';
 const PREFIX: string = 'org.hackatum.calmguard.auto.';
@@ -182,8 +183,9 @@ class BrowserAutoPublisher {
   private async challenge(event: commonEventManager.CommonEventData): Promise<void> {
     const current = this.current;
     const read = this.read;
-    const params = event.parameters;
-    if (!current || !read || current.used || !params || !this.eligible()) return;
+    const params = event.parameters as Record<string, Object>;
+    if (!current || !read || current.used || !params || !this.eligible() ||
+      !hasBrowserEventFields(params, BROWSER_SESSION_FIELDS)) return;
     const challenge: Object | undefined = params['challenge'];
     const generation: Object | undefined = params['generation'];
     if (params['revision'] !== current.id || typeof challenge !== 'string' || !TOKEN.test(challenge) ||

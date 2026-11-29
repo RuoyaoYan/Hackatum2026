@@ -126,6 +126,7 @@ const moduleHooks = registerHooks({
   resolve(specifier, context, next) {
     if (sdk.has(specifier) || ['@kit.AccessibilityKit', '@kit.AbilityKit', '@kit.PerformanceAnalysisKit', './NativeChoices',
       '../warning/WarningHost'].includes(specifier)) return { url: 'mock:' + specifier, shortCircuit: true };
+    if (specifier === './BrowserEventFields') return { url: new URL('BrowserEventFields.ets', platform).href, shortCircuit: true };
     if (specifier === './WifiVisits') return { url: new URL('WifiVisits.ts', platform).href, shortCircuit: true };
     if (specifier === '../platform/AutoBrowserCheck') return { url: new URL('AutoBrowserCheck.ets', platform).href, shortCircuit: true };
     if (specifier === './ProtectionState' || specifier === '../platform/ProtectionState') return { url: new URL('ProtectionState.ets', platform).href, shortCircuit: true };
@@ -163,6 +164,7 @@ const owner = await import(new URL('OwnerModel.ets', platform).href);
 const ownerProcess = await import(new URL('ProtectionState.ets?owner-process', platform).href);
 const { default: BrowserService } = await import(new URL('../accessibility/CalmGuardBrowserService.ets', platform).href);
 const automatic = await import(new URL('AutoBrowserCheck.ets', platform).href);
+const { BROWSER_SESSION_FIELDS, hasBrowserEventFields } = await import(new URL('BrowserEventFields.ets', platform).href);
 const call = await import(new URL('CallChecks.ets', platform).href);
 moduleHooks.deregister();
 Reflect.deleteProperty(globalThis, 'calmGuardTestSdk');
@@ -322,6 +324,15 @@ test('the accessibility profile enables only retrieval and links the owner setti
   assert.equal(profile.settingsAbility, 'ProtectionSettingsAbility');
 });
 
+test('browser challenge and heartbeat accept only the exact application keys and a string transport module name', () => {
+  const session = { revision: 'a'.repeat(32), challenge: 'b'.repeat(32), generation: 7 };
+  assert.equal(hasBrowserEventFields(session, BROWSER_SESSION_FIELDS), true);
+  assert.equal(hasBrowserEventFields({ ...session, moduleName: 'entry' }, BROWSER_SESSION_FIELDS), true);
+  assert.equal(hasBrowserEventFields({ ...session, moduleName: 7 }, BROWSER_SESSION_FIELDS), false);
+  assert.equal(hasBrowserEventFields({ ...session, moduleName: 'entry', unexpected: true }, BROWSER_SESSION_FIELDS), false);
+  assert.equal(hasBrowserEventFields({ revision: session.revision, generation: 7, moduleName: 'entry' }, BROWSER_SESSION_FIELDS), false);
+});
+
 test('automatic browser subscriptions require both consents and revoke pending or visible checks', async () => {
   const prefix = 'org.hackatum.calmguard.auto.';
   const peer = practiceBrowser;
@@ -359,20 +370,22 @@ test('automatic browser subscriptions require both consents and revoke pending o
   service.onConnect();
   assert.equal(commonListeners.size, 3, 'opening the app and repeating connection leaves the same listeners');
   const rev = 'a'.repeat(32);
-  publish(prefix + 'ready', { revision: rev }, 'some.other.browser');
+  publish(prefix + 'ready', { revision: rev, moduleName: 'entry' }, 'some.other.browser');
+  publish(prefix + 'ready', { revision: rev, moduleName: true });
+  publish(prefix + 'ready', { revision: rev, moduleName: 'entry', unexpected: true });
   locked = true;
   publish(prefix + 'ready', { revision: rev });
   locked = false; activeScreen = false;
   publish(prefix + 'ready', { revision: rev });
   assert.equal(sent.length, 0);
   activeScreen = true;
-  publish(prefix + 'ready', { revision: rev });
+  publish(prefix + 'ready', { revision: rev, moduleName: 'entry' });
   publish(prefix + 'ready', { revision: rev });
   assert.equal(sent.length, 1);
   const challenge = sent[0];
   assert.equal(challenge.options.bundleName, peer);
   assert.deepEqual(Object.keys(challenge.options.parameters).sort(), ['challenge', 'generation', 'revision']);
-  const result = { ...challenge.options.parameters, urgency: 'yes', credentialRequest: 'yes', unusualPayment: 'no' };
+  const result = { ...challenge.options.parameters, urgency: 'yes', credentialRequest: 'yes', unusualPayment: 'no', moduleName: 'entry' };
   publish(prefix + 'result', { ...result, challenge: 'bad' });
   publish(prefix + 'result', { ...result, rawText: 'disallowed' });
   publish(prefix + 'result', { ...result, generation: -1 });
@@ -382,7 +395,9 @@ test('automatic browser subscriptions require both consents and revoke pending o
   await settle();
   assert.equal(presentedWarning?.decision.kind, 'warning');
   assert.ok(presentedWarning?.current());
-  publish(prefix + 'invalid', { revision: rev });
+  publish(prefix + 'invalid', { revision: rev, moduleName: 'entry', unexpected: true });
+  assert.ok(presentedWarning?.current(), 'invalid messages still require exact application keys');
+  publish(prefix + 'invalid', { revision: rev, moduleName: 'entry' });
   assert.equal(closedBrowser, 1);
   publish(prefix + 'result', result);
   assert.equal(presentedWarning, undefined);
@@ -420,7 +435,7 @@ test('automatic browser subscriptions require both consents and revoke pending o
   assert.equal(sent.length, 5);
   publish(prefix + 'result', previousResult);
   assert.equal(presentedWarning, undefined, 'an old response cannot match the new consent generation');
-  publish(prefix + 'result', { ...sent[4].options.parameters, urgency: 'no', credentialRequest: 'no', unusualPayment: 'no' });
+  publish(prefix + 'result', { ...sent[4].options.parameters, urgency: 'no', credentialRequest: 'no', unusualPayment: 'no', moduleName: 'entry' });
   assert.equal(presentedWarning, undefined, 'an ordinary page stays quiet with both consents enabled');
   const offerSuspicious = (revision: string) => {
     publish(prefix + 'ready', { revision: revision.repeat(32) });

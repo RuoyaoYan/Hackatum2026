@@ -44,6 +44,7 @@ for (const name of ['Index.ets', 'Launch.ets']) {
 }
 copyFileSync(join(source, 'FixtureAbility.ets'), join(main, 'ets/entryability/EntryAbility.ets'));
 copyFileSync(join(source, 'BrowserAutoPublisher.ets'), join(main, 'ets/BrowserAutoPublisher.ets'));
+copyFileSync(join(repo, template, 'entry/src/main/ets/platform/BrowserEventFields.ets'), join(main, 'ets/BrowserEventFields.ets'));
 const routes = ['pages/Launch', 'pages/Index'];
 const scam = join(source, '../../scam');
 const integrated = join(main, 'ets/integrated');
