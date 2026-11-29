@@ -1,8 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import preferences from '@ohos.data.preferences';
-import { CalmGuardModel, COOLDOWN_MS, DecideOptions, DecisionV1, evaluate, FeedbackV1, ObservationV1, OwnerProfile,
-  RoutineRow } from '../integrated/CalmGuardModel';
-import { autoBrowserEnabled, autoBrowserGeneration, enabled, features, generation, loadProtections } from './ProtectionState';
+import { CalmGuardModel, COOLDOWN_MS, createHabitRow, DecideOptions, DecisionV1, evaluate, FeedbackV1, ObservationV1,
+  OwnerProfile, recordIntendedAction, RoutineRow } from '../integrated/CalmGuardModel';
+import { autoBrowserEnabled, autoBrowserGeneration, enabled, features, generation, loadProtections,
+  notifyOwnerChoice } from './ProtectionState';
 
 const OPTIONS = new DecideOptions();
 const STORE_KEY = 'aggregates_v1';
@@ -47,6 +48,13 @@ function decode(raw: preferences.ValueType): OwnerProfile {
       row.localTimeBand = value.localTimeBand;
       row.verifiedUses = value.verifiedUses;
       row.correction = value.correction;
+      const savedHabit = value.habit;
+      if (savedHabit && Number.isFinite(savedHabit.pHabit) && savedHabit.pHabit >= 0 && savedHabit.pHabit <= 1 &&
+          Number.isSafeInteger(savedHabit.obsCount) && savedHabit.obsCount >= 0) {
+        row.habit = createHabitRow(row.feature, row.bucketId, row.localTimeBand);
+        row.habit.pHabit = savedHabit.pHabit;
+        row.habit.obsCount = savedHabit.obsCount;
+      }
       clean.routines.push(row);
     }
   } catch {
@@ -83,7 +91,7 @@ export function initializeOwner(context: common.Context): void {
   ownerInitialized = true;
 }
 
-export function refreshBrowserOwnerProfile(context: common.Context): boolean {
+export function refreshOwnerProfile(context: common.Context): boolean {
   try {
     preferences.removePreferencesFromCacheSync(context, OWNER_STORE);
     db = preferences.getPreferencesSync(context, OWNER_STORE);
@@ -100,6 +108,7 @@ function persist(): boolean {
   try {
     db.putSync(STORE_KEY, JSON.stringify(model.profile));
     db.flushSync();
+    notifyOwnerChoice();
     return true;
   } catch {
     db.putSync(STORE_KEY, previous);
@@ -138,12 +147,7 @@ export function forgetWifiRoutine(): void {
   }
 }
 
-// The visit ledger deduplicates and durably stores verified uses. Refresh the matching aggregate
-// before scoring to support existing installs and recover a write interrupted between stores.
-export function refreshWifiRoutine(o: ObservationV1, verifiedUses: number): void {
-  const token = o.context.bucketId;
-  const band = o.context.localTimeBand;
-  if (!enabled('wifi') || generation('wifi') !== o.generation || token === null || bands.indexOf(band) < 0) return;
+function syncWifiRoutine(token: string, band: string, verifiedUses: number, savedNewVisit: boolean): void {
   model.profile.routines = model.profile.routines.filter((r: RoutineRow) => r.feature !== 'wifi' || r.bucketId === token);
   let row = model.profile.routines.find((r: RoutineRow) => r.feature === 'wifi' && r.bucketId === token && r.localTimeBand === band);
   if (!row) {
@@ -153,7 +157,27 @@ export function refreshWifiRoutine(o: ObservationV1, verifiedUses: number): void
     row.localTimeBand = band;
     model.profile.routines.push(row);
   }
-  row.verifiedUses = Math.min(8, Math.max(0, verifiedUses));
+  const uses = Math.min(8, Math.max(0, verifiedUses));
+  const habit = row.habit ?? createHabitRow('wifi', token, band);
+  // Recover confirmed visits from the durable ledger, including visits from before EWMA was added.
+  const previousUses = row.habit === undefined ? 0 : row.verifiedUses;
+  const newUses = Math.max(savedNewVisit ? 1 : 0, uses - previousUses);
+  for (let i = 0; i < newUses; i++) recordIntendedAction(habit);
+  if (newUses > 0) row.habit = habit;
+  row.verifiedUses = uses;
+}
+
+export function refreshWifiRoutine(o: ObservationV1, verifiedUses: number): void {
+  const token = o.context.bucketId;
+  const band = o.context.localTimeBand;
+  if (!enabled('wifi') || generation('wifi') !== o.generation || token === null || bands.indexOf(band) < 0) return;
+  syncWifiRoutine(token, band, verifiedUses, false);
+}
+
+export function learnOwnerWifiVisit(token: string, band: string, verifiedUses: number): void {
+  const previous = JSON.stringify(model.profile);
+  syncWifiRoutine(token, band, verifiedUses, true);
+  if (!persist()) model.profile = decode(previous);
 }
 
 export function ownerDecision(o: ObservationV1, revalidate: boolean = false, automaticScam: boolean = false): DecisionV1 {
@@ -224,7 +248,7 @@ export function giveFeedback(correct: boolean): boolean {
   feedback.event = 'correction';
   feedback.predictedCorrectly = correct;
   const previous = JSON.stringify(model.profile);
-  if (!model.applyFeedback(o, decision, feedback)) return false;
+  if (!model.applyFeedback(o, decision, feedback, true)) return false;
   if (persist()) return true;
   model.profile = decode(previous);
   return false;

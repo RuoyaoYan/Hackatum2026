@@ -13,7 +13,7 @@ import type { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import events from '@ohos.commonEventManager';
 import { BROWSER_PEER, startAutoBrowser, stopAutoBrowser } from '../platform/AutoBrowserCheck';
-import { initializeOwner, ownerProtectionChanged } from '../platform/OwnerModel';
+import { initializeOwner, ownerProtectionChanged, refreshOwnerProfile } from '../platform/OwnerModel';
 import { autoBrowserEnabled, autoBrowserGeneration, OWNER_BUNDLE, OWNER_CHOICE_CHANGED, reloadBrowserChoice,
   setSystemBrowserConnected } from '../platform/ProtectionState';
 
@@ -143,8 +143,14 @@ export default class CalmGuardBrowserService extends AccessibilityExtensionAbili
       events.subscribe(sub, (error: BusinessError, data: events.CommonEventData) => {
         if (this.connection !== connection) return;
         if (error && error.code) { this.observerFailed(); return; }
-        if (data?.event === OWNER_CHOICE_CHANGED) { this.syncFeatures(); this.refreshChoice(); void this.updateScope(); }
+        if (data?.event === OWNER_CHOICE_CHANGED) {
+          refreshOwnerProfile(this.context);
+          this.syncFeatures();
+          this.refreshChoice();
+          void this.updateScope();
+        }
       });
+      refreshOwnerProfile(this.context);
       this.syncFeatures(true);
       this.refreshChoice(true);
       void this.updateScope();

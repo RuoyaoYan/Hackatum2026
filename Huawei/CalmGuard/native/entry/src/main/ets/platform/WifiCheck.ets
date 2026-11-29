@@ -6,7 +6,7 @@ import { common } from '@kit.AbilityKit';
 import util from '@ohos.util';
 import deviceInfo from '@ohos.deviceInfo';
 import { DecideOptions, DecisionV1, evaluate, ObservationV1, OwnerProfile, RoutineRow } from '../integrated/CalmGuardModel';
-import { ownerDecision, refreshWifiRoutine, forgetWifiRoutine } from './OwnerModel';
+import { ownerDecision, refreshWifiRoutine, forgetWifiRoutine, learnOwnerWifiVisit } from './OwnerModel';
 import type { Flag, Transport } from './WifiVisits';
 import { timeBand, WifiVisits } from './WifiVisits';
 
@@ -222,8 +222,15 @@ export async function recordWifiVisit(context: common.UIAbilityContext, stillCur
   if (!stillCurrent()) return 'Visit cancelled.';
   const visits = loadVisits(context);
   const before = visits.counted;
-  const message = visits.record(reading.transport, reading.radio, timeBand(new Date().getHours()));
-  if (visits.counted !== before) saveVisits(context, visits);
+  const band = timeBand(new Date().getHours());
+  const message = visits.record(reading.transport, reading.radio, band);
+  if (visits.counted !== before) {
+    saveVisits(context, visits);
+    const token = store(context).getSync('token_v1', '');
+    if (typeof token === 'string' && /^ctx-[0-9a-f]{16}$/.test(token)) {
+      learnOwnerWifiVisit(token, ['morning', 'afternoon', 'evening', 'night'][band], visits.counts[band]);
+    }
+  }
   return message;
 }
 

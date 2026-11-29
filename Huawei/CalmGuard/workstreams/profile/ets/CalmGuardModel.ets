@@ -5,7 +5,6 @@
 // Written in the ArkTS subset: explicit types, class instances instead of object literals, no object
 // spread, no destructuring, no private-name (#) fields, no inner function declarations. Behaviour is
 // held equal to model.mts by model-parity.test.mts, which runs this very source in Node.
-// Status: NOT yet compiled with the OpenHarmony SDK on a target; see the #21 evidence note.
 
 export const WARN_AT: number = 4;
 export const GUARD_AT: number = 5;
@@ -13,6 +12,70 @@ export const MAX_ROUTINE_POINTS: number = 4;
 export const MAX_STORED_USES: number = 8;
 export const CORRECTION_LIMIT: number = 2;
 export const COOLDOWN_MS: number = 300000;
+export const COLD_START_PRIOR: number = 0.15;
+export const STAGE2_BUDGET_MS: number = 300;
+
+export interface HabitRow {
+  feature: string;
+  bucketId: string | null;
+  localTimeBand: string;
+  pHabit: number;
+  obsCount: number;
+}
+
+export interface Stage2Opinion {
+  available: boolean;
+  pIntervene: number;
+  anticipatedIntent: string;
+  dangerScore: number;
+}
+
+export interface FusedScore {
+  usedStage2: boolean;
+  pHabit: number;
+  pFused: number;
+  score: number;
+  shouldWarn: boolean;
+}
+
+export function createHabitRow(feature: string, bucketId: string | null, localTimeBand: string): HabitRow {
+  return { feature: feature, bucketId: bucketId, localTimeBand: localTimeBand, pHabit: COLD_START_PRIOR, obsCount: 0 };
+}
+
+export function recordIntendedAction(row: HabitRow): void {
+  row.pHabit += 0.30 * (1 - row.pHabit);
+  row.obsCount += 1;
+}
+
+export function recordExplicitFeedback(row: HabitRow, predictedCorrectly: boolean): void {
+  if (predictedCorrectly) {
+    recordIntendedAction(row);
+  } else {
+    row.pHabit -= 0.45 * row.pHabit;
+    row.obsCount += 1;
+  }
+}
+
+export function resetHabitRow(row: HabitRow): void {
+  row.pHabit = COLD_START_PRIOR;
+  row.obsCount = 0;
+}
+
+export function fuseDecision(row: HabitRow, evidenceOk: boolean, stage2: Stage2Opinion | null): FusedScore {
+  if (!evidenceOk) {
+    return { usedStage2: false, pHabit: row.pHabit, pFused: 0, score: 0, shouldWarn: false };
+  }
+  let pFused = row.pHabit;
+  let usedStage2 = false;
+  if (stage2 !== null && stage2 !== undefined && stage2.available === true && Number.isFinite(stage2.pIntervene) &&
+      stage2.pIntervene >= 0 && stage2.pIntervene <= 1) {
+    const wHabit = Math.min(0.6, 0.15 * row.obsCount);
+    pFused = wHabit * row.pHabit + (1 - wHabit) * stage2.pIntervene;
+    usedStage2 = true;
+  }
+  const score = Math.round(8 * pFused);
+  return { usedStage2: usedStage2, pHabit: row.pHabit, pFused: pFused, score: score, shouldWarn: score >= WARN_AT };
+}
 
 const FEATURES: string[] = ['outgoingCall', 'wifi', 'stuck', 'scam', 'familyCallback'];
 const BANDS: string[] = ['morning', 'afternoon', 'evening', 'night', 'unknown'];
@@ -86,6 +149,7 @@ export class RoutineRow {
   localTimeBand: string = 'any';
   verifiedUses: number = 0;
   correction: number = 0;
+  habit?: HabitRow;
 }
 export class OwnerProfile { routines: RoutineRow[] = []; }
 export class Term {
@@ -344,8 +408,13 @@ function newDecision(o: ObservationV1, kind: string, intent: string, score: numb
 }
 function clamp(value: number, low: number, high: number): number { return Math.min(high, Math.max(low, value)); }
 
+function isAmbiguous(evidenceOk: boolean, score: number, correction: number): boolean {
+  return evidenceOk && score >= 2 && score < WARN_AT && correction >= 0;
+}
+
 /** Pure scoring step. CalmGuardModel adds duplicate suppression and learning. */
-export function evaluate(observation: ObservationV1, profile: OwnerProfile, options: DecideOptions): Evaluation {
+export function evaluate(observation: ObservationV1, profile: OwnerProfile, options: DecideOptions,
+    stage2: Stage2Opinion | null = null): Evaluation {
   if (!isObservation(observation)) throw new Error('Expected a valid v1 observation.');
   const p = policyFor(observation);
   const trace = new Trace();
@@ -367,12 +436,20 @@ export function evaluate(observation: ObservationV1, profile: OwnerProfile, opti
   const correction: number = row !== null ? clamp(row.correction, -CORRECTION_LIMIT, CORRECTION_LIMIT) : 0;
   let prior: number = 0;
   for (let i = 0; i < p.terms.length; i++) prior += p.terms[i].points;
-  const score: number = p.evidenceOk ? prior + routinePoints + correction : prior;
+  const ruleScore: number = p.evidenceOk ? prior + routinePoints + correction : prior;
+  let score = ruleScore;
+  // The established integer scorer owns clear decisions. Fusion can only offer an advisory
+  // in the narrow band where hard evidence is present but the rule score is inconclusive.
+  if (isAmbiguous(p.evidenceOk, ruleScore, correction)) {
+    const habit = row?.habit ?? createHabitRow(observation.feature, row?.bucketId ?? null, row?.localTimeBand ?? 'any');
+    const fused = fuseDecision(habit, p.evidenceOk, stage2);
+    if (fused.shouldWarn) score = fused.score;
+  }
   const learnedQuiet: boolean = correction <= -CORRECTION_LIMIT;
   const warn: boolean = p.evidenceOk && score >= WARN_AT && !learnedQuiet;
   let mode: string = warn ? 'advisory' : 'none';
   let choices: string[] = p.warnChoices;
-  if (warn && observation.feature === 'outgoingCall' && score >= GUARD_AT && guardAllowed(observation, options)) {
+  if (warn && observation.feature === 'outgoingCall' && ruleScore >= GUARD_AT && guardAllowed(observation, options)) {
     mode = 'guardedTimeout';
     choices = ['keepCall', 'endCall', 'openCallControls'];
   }
@@ -406,9 +483,35 @@ function copyProfile(p: OwnerProfile): OwnerProfile {
     const r = new RoutineRow();
     r.feature = p.routines[i].feature; r.bucketId = p.routines[i].bucketId; r.localTimeBand = p.routines[i].localTimeBand;
     r.verifiedUses = p.routines[i].verifiedUses; r.correction = p.routines[i].correction;
+    const habit = p.routines[i].habit;
+    if (habit !== undefined) {
+      r.habit = createHabitRow(r.feature, r.bucketId, r.localTimeBand);
+      r.habit.pHabit = habit.pHabit;
+      r.habit.obsCount = habit.obsCount;
+    }
     out.routines.push(r);
   }
   return out;
+}
+
+// The optional runner dispatches work off the UI thread and returns its local result asynchronously.
+export type Stage2Runner = (observation: ObservationV1) => Promise<Stage2Opinion | null>;
+
+async function boundedOpinion(o: ObservationV1, now: () => number, run: Stage2Runner): Promise<Stage2Opinion | null> {
+  let timer = -1;
+  try {
+    const started = now();
+    const timeout = new Promise<Stage2Opinion | null>((resolve) => {
+      timer = setTimeout(() => resolve(null), STAGE2_BUDGET_MS);
+    });
+    const opinion = await Promise.race([timeout, run(o)]);
+    const elapsed = now() - started;
+    return elapsed >= 0 && elapsed <= STAGE2_BUDGET_MS ? opinion : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Per-owner model: aggregates, explicit feedback, duplicate suppression and toggles. */
@@ -421,6 +524,7 @@ export class CalmGuardModel {
   private pendingOrder: string[] = [];
   private corrected: Set<string> = new Set<string>();
   private lastWarning: Map<string, number> = new Map<string, number>();
+  private stage2Epoch: number = 0;
 
   constructor(profile: OwnerProfile | null = null) {
     this.profile = profile === null ? new OwnerProfile() : copyProfile(profile);
@@ -431,6 +535,7 @@ export class CalmGuardModel {
   setEnabled(feature: string, enabled: boolean): void {
     this.enabled.set(feature, enabled);
     if (enabled) return;
+    this.stage2Epoch += 1;
     const prefix: string = feature + '|';
     this.pendingOrder = this.pendingOrder.filter((k: string) => !k.startsWith(prefix));
     this.seenOrder = this.seenOrder.filter((k: string) => !k.startsWith(prefix));
@@ -440,12 +545,41 @@ export class CalmGuardModel {
   }
   // Returns aggregates and weights to the starting state. Toggles stay as the owner set them.
   reset(): void {
+    this.stage2Epoch += 1;
+    for (const row of this.profile.routines) if (row.habit !== undefined) resetHabitRow(row.habit);
     this.profile = new OwnerProfile();
     this.seen.clear(); this.seenOrder = []; this.pending.clear(); this.pendingOrder = [];
     this.corrected.clear(); this.lastWarning.clear();
   }
 
   decide(observation: ObservationV1, options: DecideOptions = new DecideOptions()): Evaluation {
+    return this.decideWithOpinion(observation, options, null);
+  }
+
+  async decideWithStage2(observation: ObservationV1, options: DecideOptions, now: () => number,
+      run: Stage2Runner | null): Promise<Evaluation> {
+    if (run === null) return this.decide(observation, options);
+    if (!isObservation(observation)) throw new Error('Expected a valid v1 observation.');
+    const id = observation.feature + '|' + observation.incidentId + '|' + observation.generation;
+    if (!this.isEnabled(observation.feature) || this.seen.has(id) || this.coolingDown(observation)) {
+      return this.decide(observation, options);
+    }
+    const trace = evaluate(observation, this.profile, options).trace;
+    if (trace.fixedRule !== null || !isAmbiguous(trace.evidenceOk, trace.score, trace.correction)) {
+      return this.decide(observation, options);
+    }
+    const epoch = this.stage2Epoch;
+    const opinion = await boundedOpinion(observation, now, run);
+    return this.decideWithOpinion(observation, options, epoch === this.stage2Epoch ? opinion : null);
+  }
+
+  private coolingDown(o: ObservationV1): boolean {
+    const key = rowKey(o);
+    const last = this.lastWarning.get(o.feature + '|' + (key?.bucketId ?? 'all'));
+    return last !== undefined && !(o.atMs - last >= COOLDOWN_MS);
+  }
+
+  private decideWithOpinion(observation: ObservationV1, options: DecideOptions, stage2: Stage2Opinion | null): Evaluation {
     if (!isObservation(observation)) throw new Error('Expected a valid v1 observation.');
     const id: string = observation.feature + '|' + observation.incidentId + '|' + observation.generation;
     const cached = this.seen.get(id);
@@ -454,13 +588,13 @@ export class CalmGuardModel {
     if (!this.isEnabled(observation.feature)) {
       result = this.disabledResult(observation);
     } else {
-      result = evaluate(observation, this.profile, options);
+      const coolingDown = this.coolingDown(observation);
+      result = evaluate(observation, this.profile, options, coolingDown ? null : stage2);
       const key = rowKey(observation);
       const coolKey: string = observation.feature + '|' + (key !== null && key.bucketId !== null ? key.bucketId : 'all');
-      const last = this.lastWarning.get(coolKey);
       const isWarning: boolean = result.decision.kind === 'warning';
       const exempt: boolean = result.decision.reasons.indexOf('emergencyExempt') >= 0;
-      if (isWarning && !exempt && last !== undefined && !(observation.atMs - last >= COOLDOWN_MS)) {
+      if (isWarning && !exempt && coolingDown) {
         result = this.suppressResult(observation, result, 'a warning for this protection and context was shown moments ago');
       } else if (isWarning && !exempt) {
         this.lastWarning.set(coolKey, observation.atMs);
@@ -505,7 +639,7 @@ export class CalmGuardModel {
   }
 
   /** Only an explicit right/wrong answer to the current warning moves a weight. */
-  applyFeedback(observation: ObservationV1, decision: DecisionV1, feedback: FeedbackV1): boolean {
+  applyFeedback(observation: ObservationV1, decision: DecisionV1, feedback: FeedbackV1, trackHabit: boolean = false): boolean {
     if (!isObservation(observation) || !sameIncident(observation, decision) || !sameIncident(decision, feedback)) return false;
     if (feedback.event !== 'correction' || decision.kind !== 'warning' || !this.isEnabled(decision.feature)) return false;
     if (decision.reasons.indexOf('emergencyExempt') >= 0) return false; // emergency rules are fixed
@@ -525,6 +659,11 @@ export class CalmGuardModel {
       this.profile.routines.push(row);
     }
     row.correction = clamp(row.correction + (feedback.predictedCorrectly ? 1 : -1), -CORRECTION_LIMIT, CORRECTION_LIMIT);
+    if (trackHabit) {
+      const habit = row.habit ?? createHabitRow(row.feature, row.bucketId, row.localTimeBand);
+      recordExplicitFeedback(habit, feedback.predictedCorrectly);
+      row.habit = habit;
+    }
     return true;
   }
 }

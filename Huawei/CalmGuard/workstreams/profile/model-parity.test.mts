@@ -128,6 +128,62 @@ test('ArkTS port rejects invalid observations the same way', () => {
   }
 });
 
+test('native habit fusion can promote only a borderline advisory and skips fixed gates', async () => {
+  const options = new ets.DecideOptions();
+  const base = fixtures.pocketCall.observation;
+  const ambiguous = { ...base, facts: { ...base.facts, unusualAction: 'no' } };
+  const opinion = { available: true, pIntervene: 1, anticipatedIntent: 'endCall', dangerScore: 5 };
+  const habit = ets.createHabitRow('outgoingCall', null, 'any');
+  assert.equal(ets.fuseDecision(habit, true, null).score, 1);
+  ets.recordIntendedAction(habit);
+  ets.recordExplicitFeedback(habit, true);
+  assert.ok(Math.abs(habit.pHabit - 0.5835) < 1e-12);
+  assert.equal(habit.obsCount, 2);
+  const learned = { routines: [{ feature: 'outgoingCall', bucketId: null, localTimeBand: 'any',
+    verifiedUses: 0, correction: 0, habit }] };
+  assert.equal(new ets.CalmGuardModel(learned).decide(ambiguous).decision.mode, 'advisory');
+  ets.recordExplicitFeedback(habit, false);
+  assert.ok(Math.abs(habit.pHabit - 0.320925) < 1e-12);
+  assert.equal(new ets.CalmGuardModel(learned).decide(ambiguous).decision.kind, 'quiet');
+  ets.resetHabitRow(habit);
+  assert.equal(habit.pHabit, 0.15);
+  assert.equal(habit.obsCount, 0);
+
+  let calls = 0;
+  const run = async () => { calls++; return opinion; };
+  const model = new ets.CalmGuardModel();
+  assert.equal((await model.decideWithStage2(ambiguous, options, () => 0, run)).decision.mode, 'advisory');
+  assert.equal(calls, 1);
+  const cooling = { ...ambiguous, incidentId: 'cooling', atMs: ambiguous.atMs + 1 };
+  assert.equal((await model.decideWithStage2(cooling, options, () => 0, run)).decision.kind, 'quiet');
+  for (const emergency of ['service', 'unknown', 'personalEmergencyContact']) {
+    const o = { ...ambiguous, facts: { ...ambiguous.facts, emergency } };
+    const m = new ets.CalmGuardModel();
+    assert.deepEqual(await m.decideWithStage2(o, options, () => 0, run), new ets.CalmGuardModel().decide(o));
+  }
+  const nativeHandled = { ...fixtures.savedPlace.observation,
+    facts: { ...fixtures.savedPlace.observation.facts, osReconnecting: 'yes' } };
+  assert.equal((await new ets.CalmGuardModel().decideWithStage2(nativeHandled, options, () => 0, run)).decision.reasons[0], 'nativeHandled');
+  model.setEnabled('outgoingCall', false);
+  assert.equal((await model.decideWithStage2(cooling, options, () => 0, run)).decision.reasons[0], 'disabled');
+  assert.equal(calls, 1);
+});
+
+test('native Stage 2 missing, rejected, malformed and late opinions return the exact Stage 1 result', async () => {
+  const base = fixtures.pocketCall.observation;
+  const observation = { ...base, facts: { ...base.facts, unusualAction: 'no' } };
+  const options = new ets.DecideOptions();
+  const baseline = new ets.CalmGuardModel().decide(observation);
+  const opinion = { available: true, pIntervene: 1, anticipatedIntent: 'endCall', dangerScore: 5 };
+  for (const run of [null, () => { throw new Error('load failed'); }, async () => { throw new Error('inference failed'); },
+    async () => ({ ...opinion, pIntervene: NaN }), () => new Promise(() => {})]) {
+    assert.deepEqual(await new ets.CalmGuardModel().decideWithStage2(observation, options, () => 0, run), baseline);
+  }
+  let clock = 0;
+  const late = async () => { clock = 301; return opinion; };
+  assert.deepEqual(await new ets.CalmGuardModel().decideWithStage2(observation, options, () => clock, late), baseline);
+});
+
 // Serialized cases for the native test harness (ets/native-cases.json). Regenerate with UPDATE_NATIVE_CASES=1.
 test('ets/native-cases.json holds the current expected decisions for native testing', async () => {
   const { owners, wifiVisit } = await import('./synthetic.mts');

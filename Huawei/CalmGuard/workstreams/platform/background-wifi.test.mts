@@ -57,7 +57,7 @@ test('background Wi-Fi uses real model gates, exact enrolled AP, OS callbacks, o
     load(url,ctx,next){
       if(url==='mock:@kit.AbilityKit')return {format:'module',source:'export const common={}',shortCircuit:true};
       if(url==='mock:./ProtectionState')return {format:'module',source:
-        'export const {generation,enabled,loadProtections,autoBrowserEnabled,autoBrowserGeneration}=globalThis.bgWifiSdk.get("state"); export const features=["wifi"]',shortCircuit:true};
+        'export const {generation,enabled,loadProtections,autoBrowserEnabled,autoBrowserGeneration}=globalThis.bgWifiSdk.get("state"); export const features=["wifi"]; export function notifyOwnerChoice() {}',shortCircuit:true};
       if(url==='mock:../warning/WarningHost')return {format:'module',source:'export const warningHost=globalThis.bgWifiSdk.get("host");',shortCircuit:true};
       if(url.startsWith('mock:'))return {format:'module',source:'export default globalThis.bgWifiSdk.get('+JSON.stringify(url.slice(5))+')',shortCircuit:true};
       if(new URL(url).pathname.endsWith('.ets'))return {format:'module',source:stripTypeScriptTypes(readFileSync(new URL(url),'utf8')),shortCircuit:true};

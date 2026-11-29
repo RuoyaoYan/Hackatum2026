@@ -9,7 +9,7 @@ import clock from '@ohos.systemDateTime';
 import deviceInfo from '@ohos.deviceInfo';
 import { ObservationV1 } from '../integrated/CalmGuardModel';
 import { autoBrowserEnabled, autoBrowserGeneration } from './ProtectionState';
-import { ownerDecision, refreshBrowserOwnerProfile } from './OwnerModel';
+import { ownerDecision, refreshOwnerProfile } from './OwnerModel';
 import { BROWSER_REVISION_FIELDS, BROWSER_SESSION_FIELDS, hasBrowserEventFields } from './BrowserEventFields';
 import { SAFE_NEXT_STEP } from '../integrated/ScamCheck';
 import { warningHost } from '../warning/WarningHost';
@@ -187,7 +187,7 @@ function receive(data: events.CommonEventData, confirmForeground: () => Promise<
   o.atMs = clock.getUptime(clock.TimeType.STARTUP);
   o.facts['method'] = 'text';
   o.facts['nativeWarning'] = 'unknown';
-  if (!refreshBrowserOwnerProfile(e.host)) { closeEpisode(); return; }
+  if (!refreshOwnerProfile(e.host)) { closeEpisode(); return; }
   const decision = ownerDecision(o, false, true);
   if (decision.kind !== 'warning') {
     report('Supported browser page checked automatically. No warning.');

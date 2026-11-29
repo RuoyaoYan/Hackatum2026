@@ -390,7 +390,18 @@ test('reset, stale consent, fixtures and invalid saved aggregates never enroll o
   owner.markOperable(actual);
   assert.equal(owner.giveFeedback(true), true);
   const rows = JSON.parse(values.get('aggregates_v1') as string).routines;
-  assert.deepEqual(rows, [{ feature: 'scam', bucketId: null, localTimeBand: 'any', verifiedUses: 0, correction: 1 }]);
+  assert.deepEqual(rows, [{ feature: 'scam', bucketId: null, localTimeBand: 'any', verifiedUses: 0, correction: 1,
+    habit: { feature: 'scam', bucketId: null, localTimeBand: 'any', pHabit: 0.405, obsCount: 1 } }]);
+  owner.loadOwnerModel({});
+  const next = manual.checkManualText(sample);
+  owner.markOperable(next);
+  assert.equal(owner.giveFeedback(false), true);
+  const updated = JSON.parse(values.get('aggregates_v1') as string).routines[0].habit;
+  assert.equal(updated.obsCount, 2);
+  assert.ok(Math.abs(updated.pHabit - 0.22275) < 1e-12);
+  owner.resetOwnerLearning();
+  assert.deepEqual(JSON.parse(values.get('aggregates_v1') as string).routines, []);
+  assert.equal(settings.enabled('scam'), true);
 });
 
 test('the accessibility profile enables only retrieval and links the owner settings ability', () => {
