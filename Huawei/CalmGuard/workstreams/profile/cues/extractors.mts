@@ -1,3 +1,4 @@
+import { CONFIDENCE, SCAM_QUESTIONS } from '../ivonnet/IvonnetProtocol.ts';
 // Scam cue extractors. Each takes text that stays in memory and returns only three coarse booleans.
 import type { CueLabels } from './corpus.mts';
 
@@ -88,6 +89,39 @@ export function localOpenAiExtractor(model: string, host = 'http://127.0.0.1:123
       latenciesMs.push(performance.now() - started);
       const parsed = JSON.parse(body.choices[0].message.content) as Partial<CueLabels>;
       return { urgency: parsed.urgency === true, credentialRequest: parsed.credentialRequest === true, unusualPayment: parsed.unusualPayment === true };
+    },
+  };
+}
+
+export function ivonnetExtractor(host = 'http://127.0.0.1:8000', threshold = CONFIDENCE): CueExtractor & { latenciesMs: number[] } {
+  const url = new URL(host);
+  if (!['127.0.0.1', '[::1]'].includes(url.hostname) || url.protocol !== 'http:' || url.username || url.password) {
+    throw new Error('Use a loopback HTTP endpoint for the local evaluation server.');
+  }
+  if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 1) throw new Error('Invalid cue threshold');
+  const latenciesMs: number[] = [];
+  return {
+    name: 'ivonnet-0.8b@' + threshold, latenciesMs,
+    async extract(text) {
+      const started = performance.now();
+      const response = await fetch(new URL('/v1/systemone', url), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(180000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: text, questions: SCAM_QUESTIONS }),
+      });
+      if (!response.ok) throw new Error('Local Ivonnet server returned HTTP ' + response.status);
+      const body = await response.json() as { answers?: Record<string, { type?: string; noul?: number }> };
+      const positive = (name: string) => {
+        const answer = body?.answers?.[name];
+        const p = answer?.noul;
+        if (answer?.type !== 'noul' || typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 1) {
+          throw new Error('Invalid Ivonnet probability for ' + name);
+        }
+        return p >= threshold;
+      };
+      const flags = { urgency: positive('urgency'), credentialRequest: positive('credentialRequest'), unusualPayment: positive('unusualPayment') };
+      latenciesMs.push(performance.now() - started);
+      return flags;
     },
   };
 }

@@ -5,7 +5,8 @@ import type { ObservationV1 } from '../../../contract/v1.mts';
 import { CalmGuardModel } from '../model.mts';
 import { corpus } from './corpus.mts';
 import type { CorpusItem, CueLabels } from './corpus.mts';
-import { fixtureRegex, lexicon, localOpenAiExtractor, ollamaExtractor } from './extractors.mts';
+import { analyze } from '../../scam/cues.mts';
+import { fixtureRegex, lexicon, ivonnetExtractor, localOpenAiExtractor, ollamaExtractor } from './extractors.mts';
 import type { CueExtractor } from './extractors.mts';
 
 const cueNames = ['urgency', 'credentialRequest', 'unusualPayment'] as const;
@@ -51,7 +52,14 @@ export function format(r: Awaited<ReturnType<typeof evaluateExtractor>>): string
 }
 
 if (import.meta.main) {
-  const extractors: CueExtractor[] = [fixtureRegex, lexicon, ...process.argv.slice(2).map(m => m.startsWith('ollama:') ? ollamaExtractor(m.slice(7)) : localOpenAiExtractor(m))];
+  const clauses: CueExtractor = { name: 'clause-rules', extract(text) {
+    const cues = analyze(text);
+    return { urgency: cues.urgency === 'yes', credentialRequest: cues.credentialRequest === 'yes', unusualPayment: cues.unusualPayment === 'yes' };
+  } };
+  const extractors: CueExtractor[] = [fixtureRegex, lexicon, clauses, ...process.argv.slice(2).map(m => {
+    if (m === 'ivonnet') return ivonnetExtractor(process.env.IVONNET_HOST);
+    return m.startsWith('ollama:') ? ollamaExtractor(m.slice(7)) : localOpenAiExtractor(m);
+  })];
   for (const split of ['all', 'test'] as const) {
     console.log(`\n== ${split} split (${corpus.filter(i => split === 'all' || i.split === split).length} messages)`);
     for (const extractor of extractors) {
@@ -61,6 +69,6 @@ if (import.meta.main) {
   }
   for (const e of extractors) if ('latenciesMs' in e) {
     const l = (e as { latenciesMs: number[] }).latenciesMs.sort((a, b) => a - b);
-    console.log(`\n${e.name} latency on this Mac: median ${l[Math.floor(l.length / 2)]?.toFixed(0)} ms, max ${l.at(-1)?.toFixed(0)} ms (not a phone number)`);
+    console.log(`\n${e.name} latency on this host: median ${l[Math.floor(l.length / 2)]?.toFixed(0)} ms, max ${l.at(-1)?.toFixed(0)} ms`);
   }
 }
