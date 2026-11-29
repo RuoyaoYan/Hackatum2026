@@ -5,6 +5,8 @@ import { navigationSignals } from '../platform/NavigationSignals';
 import { endCallCheck } from '../platform/CallChecks';
 import { clearSharedText } from '../platform/ManualTextCheck';
 import { resetWifiLearning } from '../platform/WifiCheck';
+import { CallOwnerOptions } from '../platform/CallOwnerOptions';
+import { SavedWifiAnchor } from '../platform/SavedWifiAnchor';
 import { warningHost } from '../warning/WarningHost';
 
 // Ruoyao's native V6 protections palette.
@@ -106,6 +108,12 @@ struct ProtectionSettings {
                 .accessibilityDescription(details[index]).onChange((value: boolean) => this.change(index, value))
             }.width('100%').constraintSize({ minHeight: 56 })
             Text(details[index]).fontSize(17).fontColor(BODY)
+            if (this.flags[index] && (feature === 'outgoingCall' || feature === 'familyCallback')) {
+              CallOwnerOptions({ feature: feature })
+            }
+            if (this.flags[index] && feature === 'wifi') {
+              SavedWifiAnchor()
+            }
           }.alignItems(HorizontalAlign.Start).width('100%')
           Divider().color(SECONDARY)
         }, (feature: string): string => feature)
