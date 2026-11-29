@@ -35,7 +35,9 @@
       }
     ],
     "requestPermissions": [
-      { "name": "ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY" }
+      { "name": "ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY" },
+      { "name": "ohos.permission.WRITE_ACCESSIBILITY_CONFIG" },
+      { "name": "ohos.permission.START_ABILITIES_FROM_BACKGROUND" }
     ]
   }
 }

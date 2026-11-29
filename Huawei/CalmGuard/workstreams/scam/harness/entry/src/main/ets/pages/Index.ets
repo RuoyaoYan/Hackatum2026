@@ -1,7 +1,12 @@
+import { config } from '@kit.AccessibilityKit';
 import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
 import { preferences } from '@kit.ArkData';
-import { CHECK_EVENT, OPTIN_EVENT, OPTIN_KEY, PREFS_NAME } from '../common/Events';
+import { CHECK_EVENT, OPTIN_EVENT, OPTIN_KEY, OWN_BUNDLE, PREFS_NAME } from '../common/Events';
 import { SAFE_NEXT_STEP } from '../scam/ScamCheck';
+
+// The owner's explicit opt-in for the reading service. Stock Settings on this image lists no
+// third-party accessibility services, so this system app turns its own service on and off.
+const SERVICE_NAME: string = OWN_BUNDLE + '/ScamA11yExtension';
 
 @Entry
 @Component
@@ -29,6 +34,16 @@ struct Index {
     });
   }
 
+  private setService(on: boolean): void {
+    const done = (): void => { this.status = on ? 'The CalmGuard service is on.' : 'The CalmGuard service is off.'; };
+    const failed = (err: BusinessError): void => {
+      if (on && err.code === 9300002) done(); // already on
+      else this.status = 'The service could not be changed (' + err.code + ').';
+    };
+    if (on) config.enableAbility(SERVICE_NAME, ['retrieve']).then(done).catch(failed);
+    else config.disableAbility(SERVICE_NAME).then(done).catch(failed);
+  }
+
   build() {
     Column({ space: 20 }) {
       Text('Check this screen')
@@ -36,6 +51,16 @@ struct Index {
         .fontWeight(FontWeight.Bold)
       Text(this.status)
         .fontSize(20)
+      Row({ space: 12 }) {
+        Button('Turn on the CalmGuard service')
+          .fontSize(18)
+          .layoutWeight(1)
+          .onClick(() => this.setService(true))
+        Button('Turn off')
+          .fontSize(18)
+          .onClick(() => this.setService(false))
+      }
+      .width('100%')
       Button('Check the next screen in 3 seconds')
         .fontSize(22)
         .height(72)

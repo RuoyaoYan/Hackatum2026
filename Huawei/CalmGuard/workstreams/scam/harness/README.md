@@ -13,7 +13,7 @@ $source = (Resolve-Path 'Huawei/CalmGuard/workstreams/scam/harness').Path
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("calmguard-scam-" + [guid]::NewGuid().ToString("N"))
 Copy-Item -LiteralPath $source -Destination $stage -Recurse
 Push-Location $stage
-oniro-app sign --apl system_core --acls ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY --app-privilege-capabilities AllowAppUsePrivilegeExtension
+oniro-app sign --apl system_core --acls 'ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY,ohos.permission.WRITE_ACCESSIBILITY_CONFIG,ohos.permission.START_ABILITIES_FROM_BACKGROUND' --app-privilege-capabilities AllowAppUsePrivilegeExtension
 oniro-app build --module entry
 $hap = Join-Path $stage 'entry/build/default/outputs/default/entry-default-signed.hap'
 oniro-app app verify $hap
@@ -23,11 +23,15 @@ Pop-Location
 
 Check the system identity: `hdc -t 127.0.0.1:55555 shell bm dump -n org.hackatum.calmguard.scamcheck` should show `"isSystemApp": true`.
 
+The two extra ACLs are needed for the app to switch on its own service (`WRITE_ACCESSIBILITY_CONFIG`) and for the service to bring the result screen forward while the browser is in front (`START_ABILITIES_FROM_BACKGROUND`). Without the second ACL, `startAbility` fails with 9300000.
+
+On an AMD laptop under Windows Hypervisor Platform, the emulator can reboot-loop with `foundation` dying on signal 4. If that happens, start it in software mode (`--accel tcg`) and add `noapic` to the kernel command line. It boots in about four minutes.
+
 ## Run the two pages
 
 1. Install the browser that ships in the image: `hdc -t 127.0.0.1:55555 shell bm install -p /system/app/com.ohos.browser/`
 2. Serve the pages from the laptop: `node Huawei/CalmGuard/workstreams/scam/harness/serve-pages.mjs`
-3. In the emulator, turn the service on under **Settings > Accessibility**, then open `http://10.0.2.2:8080/urgent-payment.html` in the browser.
+3. Open **CalmGuard scam check** and tap **Turn on the CalmGuard service**. Stock Settings > Accessibility on the Oniro image lists no third-party services, so this system app enables its own service through `accessibility.config.enableAbility`. Then open `http://10.0.2.2:8080/urgent-payment.html` in the browser.
 4. Open **CalmGuard scam check**, tap **Check the next screen in 3 seconds**, switch back to the browser with Recents and wait for the result screen.
 5. Repeat with `payment-reminder.html`. Watch the log with `hdc -t 127.0.0.1:55555 shell hilog -T CalmGuardScam`. It contains facts, counts and app names, never page text.
 

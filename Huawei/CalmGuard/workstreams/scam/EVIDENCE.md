@@ -7,7 +7,7 @@ Every result names where it ran. **Fixture** means in-memory Node.js tests with 
 | Check | Result | Origin |
 | --- | --- | --- |
 | Lane starter check `kickoff.test.mts` | 3/3 pass | fixture |
-| All lanes `node --test "Huawei/CalmGuard/**/*.test.mts"` | 29 pass, 0 fail, 1 skipped (profile model not on this branch) | fixture |
+| All lanes `node --test "Huawei/CalmGuard/**/*.test.mts"` | 36 pass, 0 fail, 1 skipped (profile model not on this branch) | fixture |
 | Fake urgent payment page through Check this screen | urgency, credential request and unusual payment all yes; text read once, OCR 0 | fixture |
 | Legitimate reminder with similar wording | all three cues no; text read once, OCR 0 | fixture |
 | Both pages through the profile model at `a77c24c` with these rules | fake page warns (multipleScamCues), reminder stays quiet | fixture |
@@ -21,12 +21,32 @@ Scheduler trace (`node Huawei/CalmGuard/workstreams/scam/scheduler-trace.mts`, f
 
 Caveat on the corpus score: the rules were adjusted after inspecting misses across the whole corpus, including its test split, so the test split is no longer a held-out measurement.
 
-## Emulator and phone
+## Emulator results (2026-11-29, about 04:20–04:40 CET)
+
+Setup: Oniro emulator x86_64 running OpenHarmony 7.0.0.39 (API 26). The [harness](harness/) app was built with OpenHarmony Full SDK 6.0.0.47 (sp2) and Huawei command-line tools 6.1.1.280 (hvigor 6.24.2) via Oniro App Builder 0.23.0, and signed with `oniro-app sign --apl system_core` with ACLs for `ACCESSIBILITY_EXTENSION_ABILITY`, `WRITE_ACCESSIBILITY_CONFIG` and `START_ABILITIES_FROM_BACKGROUND`, plus `AllowAppUsePrivilegeExtension`. `bm dump` showed `isSystemApp: true` and `system_core`. The pages came from the laptop over HTTP into the stock `com.ohos.browser`. The input is real browser content read through the accessibility tree (observation origin `native`).
+
+| Check | Result | Origin |
+| --- | --- | --- |
+| Service enabled from the app (`config.enableAbility`) | Connected; the first callback was `onConnect` | emulator |
+| Manual check, `urgent-payment.html` | browser, 55 nodes, method text, urgency/credential request/unusual payment yes (3 cues), 267 ms, 0 OCR; verdict "Several scam signs found" with the safe next step | emulator |
+| Manual check, `payment-reminder.html` | browser, 54 nodes, method text, all three cues no, 273 ms, 0 OCR; verdict "No clear scam signs found" | emulator |
+| Automatic (opt-in), `urgent-payment.html`, no tap | Blank page skipped as unreadable without OCR, then the rendered page (57 nodes) read once: 3 cues, warning shown, 2 reads, 0 OCR | emulator |
+| Automatic (opt-in), `payment-reminder.html`, no tap | Rendered page (54 nodes) read once: 0 cues, no warning, 0 OCR | emulator |
+
+The harness shows a warning when two or more cues agree, which is the profile model's evidence gate. The same facts through profile model `a77c24c` give warning and quiet respectively (fixture rows above). The integrated app asks the model itself (#20).
+
+Fixes the emulator run forced, now covered by tests:
+- A manual check waits until the owner has left this app and the window manager's switch is over.
+- An unreadable automatic read no longer marks a page as checked, so it is read again once rendered.
+- The harness revision changes on content updates, so the settled page is read rather than the first half-drawn frame. It warns at most once per page visit.
+
+Platform findings: stock Settings > Accessibility on this image lists no third-party services (only Senior mode, vision, hearing and interaction settings), so the system app enables its own service after the owner taps a button. On this laptop's AMD Ryzen 5 7530U, the emulator under Windows Hypervisor Platform reboot-loops: `foundation` dies with signal 4 (illegal instruction) even with AES, PCLMUL, ADX and SHA CPU flags added. It boots in software mode (`--accel tcg`) only with the kernel option `noapic`, because the IO-APIC timer check otherwise panics. Boot takes about four minutes and page loads about 20–30 s.
+
+## Phone
 
 | Check | Origin | Status |
 | --- | --- | --- |
-| Manual Check this screen on both pages in the emulator browser | emulator | Blocked: native harness needs Huawei command-line tools 6.1.1.280 and Full SDK 6.0.0.47 on this laptop |
-| Five pairs and missing-permission cases on target | emulator / phone | Pending native staging; Pura 70 slot requested on #1 |
-| Enabled/disabled interval comparison (latency, CPU, energy proxy, capture counts) | phone | Pending Pura 70 slot |
+| Five pairs and missing-permission cases on target | phone | Pending: Pura 70 USB access is blocked; slot 06:00–06:20 CET requested on #1 |
+| Enabled/disabled interval comparison (latency, CPU, energy proxy, capture counts) | phone | Pending the same slot |
 
 The Wi-Fi saved-place warning needs the owner's routine: with a brand-new owner the profile model stays quiet, after three intended uses at that place it warns. The runner records both rows.

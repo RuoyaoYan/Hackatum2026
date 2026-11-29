@@ -60,6 +60,11 @@ function surfaceFor(bundle: string): string {
   return 'unsupported';
 }
 
+// This app's own window or the system window manager mid-switch: not the screen the owner wants checked.
+function isTransient(bundle: string | undefined): boolean {
+  return bundle === undefined || bundle === OWN_BUNDLE || bundle.indexOf('sceneboard') >= 0 || bundle.indexOf('systemui') >= 0;
+}
+
 function countCues(facts: ScamFacts): number {
   let n: number = 0;
   if (facts.urgency === 'yes') n++;
@@ -85,6 +90,8 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
   private automatic: boolean = false;
   private manualCount: number = 0;
   private navigation: number = 0;
+  private contentVersion: number = 0;
+  private warnedNavigation: number = -1;
   private timerId: number = -1;
   private lastNodes: number = 0;
 
@@ -106,13 +113,20 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
       }
       return;
     }
-    if (isNavigation(event.eventType)) this.navigation++;
+    // The revision changes with navigation and with each content update, so the settled, fully
+    // rendered page is read once even when the first settle caught it half drawn.
+    if (isNavigation(event.eventType)) {
+      this.navigation++;
+      this.contentVersion = 0;
+    } else {
+      this.contentVersion++;
+    }
     const state: ScreenState = new ScreenState();
     state.target = TARGET;
     state.surface = 'browser';
     state.automaticOptIn = true;
     state.safeLocalOcrAvailable = false;
-    state.revisionId = 'auto-' + this.navigation;
+    state.revisionId = 'auto-' + this.navigation + '-' + this.contentVersion;
     this.scheduler.contentChanged(state, nowMs);
     this.armTimer();
   }
@@ -213,13 +227,49 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
     this.runCheck(due, 'automatic');
   }
 
+  // A manual check starts from this app's own button, so wait until the owner has switched to the
+  // screen they want checked (at most about eight seconds).
+  private async tryRoot(windowId: number): Promise<AccessibilityElement | null> {
+    try {
+      return windowId < 0 ? await this.context.getRootInActiveWindow() : await this.context.getRootInActiveWindow(windowId);
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.debug(DOMAIN, TAG, 'root unavailable %{public}d', err.code);
+      return null;
+    }
+  }
+
+  private async activeRoot(trigger: string): Promise<AccessibilityElement> {
+    let root: AccessibilityElement | null = await this.tryRoot(-1);
+    for (let attempt = 0; trigger === 'manual' && attempt < 10 && (root === null || isTransient(root.bundleName)); attempt++) {
+      await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 800); });
+      root = await this.tryRoot(-1);
+    }
+    if (trigger === 'manual' && (root === null || isTransient(root.bundleName))) {
+      // The window manager can stay active during the switch; use the first app window instead.
+      try {
+        const windows: AccessibilityElement[] = this.context.getAccessibilityWindowsSync();
+        for (const win of windows) {
+          if (win.windowId === undefined) continue;
+          const candidate: AccessibilityElement | null = await this.tryRoot(win.windowId);
+          if (candidate !== null && !isTransient(candidate.bundleName)) return candidate;
+        }
+      } catch (e) {
+        hilog.debug(DOMAIN, TAG, 'window list unavailable');
+      }
+    }
+    if (root === null) throw new Error('no readable window');
+    return root;
+  }
+
   private async runCheck(state: ScreenState, trigger: string): Promise<void> {
-    const startedMs: number = Date.now();
+    let startedMs: number = Date.now();
     let text: string | null = null;
     let bundle: string = 'unknown';
     this.lastNodes = 0;
     try {
-      const root: AccessibilityElement = await this.context.getRootInActiveWindow();
+      const root: AccessibilityElement = await this.activeRoot(trigger);
+      startedMs = Date.now();
       bundle = root.bundleName !== undefined ? root.bundleName : 'unknown';
       text = collectLines(await this.collectWindowText(root));
     } catch (e) {
@@ -234,7 +284,12 @@ export default class ScamA11yExtension extends AccessibilityExtensionAbility {
     hilog.info(DOMAIN, TAG, '%{public}s check %{public}s', trigger, JSON.stringify(log));
     // A manual check always answers. An automatic check speaks up only when several cues agree,
     // which is the profile model's evidence gate; the integrated app asks the model itself.
-    if (trigger === 'manual' || (log.skipped === null && log.cues >= 2)) this.showResult(log);
+    if (trigger === 'manual') {
+      this.showResult(log);
+    } else if (log.skipped === null && log.cues >= 2 && this.warnedNavigation !== this.navigation) {
+      this.warnedNavigation = this.navigation; // one warning per page visit
+      this.showResult(log);
+    }
   }
 
   private async collectWindowText(root: AccessibilityElement): Promise<string[]> {

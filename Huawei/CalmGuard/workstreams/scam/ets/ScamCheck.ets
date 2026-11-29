@@ -243,7 +243,6 @@ export class ScamScreenCheck {
       if (!screen.settled) return this.skip(stats, 'unsettled');
       if (revision === this.lastRevision) return this.skip(stats, 'duplicate');
     }
-    this.lastRevision = revision;
 
     stats.accessibleReads++;
     let text: string | null = reader.readText();
@@ -251,9 +250,14 @@ export class ScamScreenCheck {
     if (text === null || readableLetters(text) < MIN_LETTERS) {
       const budgetSpent: boolean = this.ocrRevision === revision || atMs - this.lastOcrMs < OCR_COOLDOWN_MS;
       if (!screen.safeLocalOcrAvailable || budgetSpent) {
-        if (trigger === 'manual') return this.observe(screen, stats, 'unreadable', null, atMs);
+        if (trigger === 'manual') {
+          this.lastRevision = revision;
+          return this.observe(screen, stats, 'unreadable', null, atMs);
+        }
+        // Not marked as checked: a page that is still rendering gets read again on its next change.
         return this.skip(stats, screen.safeLocalOcrAvailable ? 'ocrBudget' : 'unreadable');
       }
+      this.lastRevision = revision;
       this.ocrRevision = revision;
       this.lastOcrMs = atMs;
       stats.ocrCaptures++;
@@ -264,6 +268,7 @@ export class ScamScreenCheck {
         return this.skip(stats, 'unreadable');
       }
     }
+    this.lastRevision = revision;
     return this.observe(screen, stats, method, text, atMs);
   }
 

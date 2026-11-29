@@ -84,7 +84,6 @@ export class ScreenCheck {
       if (!screen.settled) return skip('unsettled');
       if (revision === this.#lastRevision) return skip('duplicate');
     }
-    this.#lastRevision = revision;
 
     stats.accessibleReads++;
     let text = reader.readText();
@@ -94,9 +93,11 @@ export class ScreenCheck {
       const budgetSpent = this.#ocrRevision === revision || atMs - this.#lastOcrMs < OCR_COOLDOWN_MS;
       if (!screen.safeLocalOcrAvailable || budgetSpent) {
         // A manual check still answers, so the owner learns the screen could not be read.
-        if (trigger === 'manual') return this.#observe(screen, 'unreadable', null);
+        if (trigger === 'manual') { this.#lastRevision = revision; return this.#observe(screen, 'unreadable', null); }
+        // Not marked as checked: a page that is still rendering gets read again on its next change.
         return skip(screen.safeLocalOcrAvailable ? 'ocrBudget' : 'unreadable');
       }
+      this.#lastRevision = revision;
       this.#ocrRevision = revision;
       this.#lastOcrMs = atMs;
       stats.ocrCaptures++;
@@ -107,6 +108,7 @@ export class ScreenCheck {
         return skip('unreadable');
       }
     }
+    this.#lastRevision = revision;
     return this.#observe(screen, method, text);
   }
 
