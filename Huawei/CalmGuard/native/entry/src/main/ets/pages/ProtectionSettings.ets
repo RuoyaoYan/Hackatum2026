@@ -7,6 +7,14 @@ import { clearSharedText } from '../platform/ManualTextCheck';
 import { resetWifiLearning } from '../platform/WifiCheck';
 import { warningHost } from '../warning/WarningHost';
 
+// Ruoyao's native V6 protections palette.
+const BLUE = '#0A59F7';
+const INK = '#18202B';
+const BODY = '#586273';
+const SECONDARY = '#E9EDF2';
+const SECONDARY_INK = '#273448';
+const SURFACE = '#F6F8FC';
+
 const names: string[] = ['Accidental outgoing calls', 'Familiar Wi-Fi', 'Navigation help',
   'Scam warnings', 'Family callback'];
 const details: string[] = [
@@ -71,40 +79,50 @@ struct ProtectionSettings {
     }
   }
 
+  @Builder
+  resetButton(label: string, primary: boolean, action: () => void) {
+    Button(label)
+      .width('100%').constraintSize({ minHeight: 56 })
+      .fontSize(18).fontWeight(FontWeight.Medium)
+      .fontColor(primary ? Color.White : SECONDARY_INK)
+      .backgroundColor(primary ? BLUE : SECONDARY).borderRadius(28)
+      .onClick(action)
+  }
+
   build() {
     Scroll() {
       Column({ space: 16 }) {
-        Text('CalmGuard protections').fontSize(30).fontWeight(FontWeight.Bold).fontColor('#173A30')
+        Text('CalmGuard protections')
+          .fontSize(26).fontWeight(FontWeight.Medium).fontColor(INK)
+          .width('100%')
         Text('Turn each protection on or off. Turning one off closes its warning and cancels pending checks.')
-          .fontSize(18).fontColor('#314D43')
+          .fontSize(17).fontColor(BODY)
         ForEach(features, (feature: string, index: number) => {
           Column({ space: 6 }) {
             Row({ space: 12 }) {
-              Text(names[index]).fontSize(21).fontWeight(FontWeight.Medium).fontColor('#173A30').layoutWeight(1)
+              Text(names[index]).fontSize(20).fontWeight(FontWeight.Medium).fontColor(INK).layoutWeight(1)
               Toggle({ type: ToggleType.Switch, isOn: this.flags[index] })
-                .height(48).width(60).selectedColor('#175D48').accessibilityText(names[index])
+                .height(48).width(60).selectedColor(BLUE).accessibilityText(names[index])
                 .accessibilityDescription(details[index]).onChange((value: boolean) => this.change(index, value))
-            }.width('100%')
-            Text(details[index]).fontSize(17).fontColor('#314D43')
+            }.width('100%').constraintSize({ minHeight: 56 })
+            Text(details[index]).fontSize(17).fontColor(BODY)
           }.alignItems(HorizontalAlign.Start).width('100%')
-          Divider().color('#B9C8BE')
+          Divider().color(SECONDARY)
         }, (feature: string): string => feature)
         if (this.confirmingReset) {
           Text('Clear all learned patterns? Your switches and saved place will be kept.')
-            .fontSize(18).fontColor('#173A30')
-          Button('Keep learning').width('100%').constraintSize({ minHeight: 52 }).fontSize(18)
-            .onClick(() => { this.confirmingReset = false; })
-          Button('Clear learned patterns').width('100%').constraintSize({ minHeight: 52 }).fontSize(18)
-            .onClick(() => this.reset())
+            .fontSize(18).fontColor(INK)
+          this.resetButton('Keep learning', true, () => { this.confirmingReset = false; })
+          this.resetButton('Clear learned patterns', false, () => this.reset())
         } else {
-          Button('Reset learning').width('100%').constraintSize({ minHeight: 52 }).fontSize(18)
-            .fontColor('#173A30').backgroundColor('#DFEBE6')
-            .onClick(() => { this.status = ''; this.confirmingReset = true; })
+          this.resetButton('Reset learning', false, () => { this.status = ''; this.confirmingReset = true; })
         }
         if (this.status.length > 0) {
-          Text(this.status).fontSize(17).fontColor('#173A30')
+          Text(this.status).fontSize(17).fontColor(INK)
         }
-      }.alignItems(HorizontalAlign.Start).width('100%').padding(20)
-    }.width('100%').height('100%').backgroundColor('#F4F8F5')
+      }
+      .alignItems(HorizontalAlign.Start).width('100%').padding(20)
+      .backgroundColor(Color.White).borderRadius(24)
+    }.width('100%').height('100%').padding(16).backgroundColor(SURFACE)
   }
 }

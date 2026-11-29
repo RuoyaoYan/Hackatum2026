@@ -3,10 +3,10 @@ import {
   WarningDecision, WarningGuidance, cardTitle, cardMessage, choiceLabel, choiceTone, guidedLabels, suggestedIndex
 } from './CardCopy'
 
-// V6 palette (ui-preview/README.md). Green carries dark text to keep contrast for large labels.
+// Ruoyao's V6 palette. Color the action blue and keep the risk cue in the card heading.
 const BLUE = '#0A59F7'
 const RED = '#E84026'
-const GREEN = '#07C160'
+const RISK_INK = '#7C241A'
 const INK = '#18202B'
 const BODY = '#586273'
 const VERTICAL_INSET = 30
@@ -14,19 +14,14 @@ const ENTER_MS = 650
 const HALO_DELAY_MS = 250 // after the 650 ms entrance, matching the prototype's 900 ms start
 const CARD_SHADOW: ShadowOptions = { radius: 42, offsetY: 14, color: '#3B12233A' }
 const SUGGESTED_SHADOW: ShadowOptions = { radius: 10, offsetY: 4, color: '#1818202B' }
-const ALERT_SHADOW: ShadowOptions = { radius: 10, offsetY: 4, color: '#38E84026' }
 const NO_SHADOW: ShadowOptions = { radius: 0, color: Color.Transparent }
 
 function toneBackground(tone: string): string {
-  if (tone === 'blue') return BLUE
-  if (tone === 'red') return RED
-  if (tone === 'green') return GREEN
-  return '#E9EDF2'
+  return tone === 'secondary' ? '#E9EDF2' : BLUE
 }
+
 function toneText(tone: string): string {
-  if (tone === 'green') return '#102719'
-  if (tone === 'secondary') return '#273448'
-  return '#FFFFFF'
+  return tone === 'secondary' ? '#273448' : '#FFFFFF'
 }
 
 // Mount one card per incident. The platform host owns input readiness and teardown.
@@ -150,7 +145,7 @@ export struct WarningCard {
       .constraintSize({ minHeight: index === this.suggested ? 64 : (this.suggested < 0 ? 58 : 56) })
       .borderRadius(32)
       .backgroundColor(toneBackground(tone))
-      .shadow(index !== this.suggested ? NO_SHADOW : (this.alert ? ALERT_SHADOW : SUGGESTED_SHADOW))
+      .shadow(index === this.suggested ? SUGGESTED_SHADOW : NO_SHADOW)
       .scale({ x: this.pressed === index ? 0.97 : 1, y: this.pressed === index ? 0.97 : 1 })
       .translate({ y: this.pressed === index ? 2 : 0 })
       .brightness(this.pressed === index ? 0.96 : 1)
@@ -183,12 +178,12 @@ export struct WarningCard {
             Text('✓').fontSize(17).fontWeight(700).fontColor(Color.White)
               .width(30).height(30).textAlign(TextAlign.Center).borderRadius(10)
               .backgroundColor(this.alert ? RED : BLUE)
-            Text(this.brandLabel).fontSize(14).fontWeight(700).fontColor(this.alert ? RED : BLUE)
+            Text(this.brandLabel).fontSize(14).fontWeight(700).fontColor(this.alert ? RISK_INK : BLUE)
           }.accessibilityGroup(true).accessibilityText(this.brandLabel)
 
           Text(this.title)
             .fontSize(26).fontWeight(600).lineHeight(32)
-            .fontColor(this.alert ? '#7C241A' : INK)
+            .fontColor(this.alert ? RISK_INK : INK)
             .margin({ top: 22, bottom: 18 })
             .width('100%')
             .focusable(true).defaultFocus(true)
