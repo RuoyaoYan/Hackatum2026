@@ -3,9 +3,9 @@ name: Team board
 on:
   push:
     branches: [main]
-    paths: ['tools/**', '.github/workflows/team-board.yml']
+    paths: ['tools/**', 'Huawei/CalmGuard/**', '.github/workflows/team-board.yml']
   pull_request:
-    paths: ['tools/**', '.github/workflows/team-board.yml']
+    paths: ['tools/**', 'Huawei/CalmGuard/**', '.github/workflows/team-board.yml']
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test:
-    name: Board and receiver on ${{ matrix.os }}
+    name: Board and CalmGuard fixtures on ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -28,3 +28,4 @@ jobs:
         with:
           node-version: 24
       - run: node --test tools/board.test.mjs tools/receiver.test.mjs
+      - run: node --test "Huawei/CalmGuard/**/*.test.mts"

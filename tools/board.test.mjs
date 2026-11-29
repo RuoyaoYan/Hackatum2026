@@ -271,7 +271,7 @@ test('competing claims, witnessed takeover, stale replay and release converge ac
     teamComment(1, '[Huawei] CLAIM #104 scratch', 'outsider'),
     teamComment(2, '[Huawei] CLAIM #3 track checklist'),
     teamComment(3, '[Huawei] CLAIM #104 gallery check'),
-    teamComment(4, '[Optiver] CLAIM #104 competing edit', recipient),
+    teamComment(4, '[Huawei] CLAIM #104 competing edit', recipient),
     teamComment(5, '[Huawei] RELEASE #104 still reviewing', recipient),
     teamComment(6, '[Huawei] REASSIGN #104 @Lukasinode from 3 self takeover', recipient),
   ];
@@ -284,7 +284,7 @@ test('competing claims, witnessed takeover, stale replay and release converge ac
   for (const actor of [sender, recipient, ...observers]) {
     assert.match(await as(actor, ['claims']), /#104 @Lukasinode .*\n.*#issuecomment-7/);
   }
-  log.push(teamComment(10, '[Optiver] RELEASE #104 wrong track', recipient));
+  log.push(teamComment(10, '[Unknown] RELEASE #104 wrong track', recipient));
   assert.match(await as(sender, ['claims']), /@Lukasinode/);
   log.push(teamComment(11, '[Huawei] RELEASE #104 verified', recipient));
   assert.match(await as(sender, ['claims']), /No active claims/);
@@ -292,7 +292,7 @@ test('competing claims, witnessed takeover, stale replay and release converge ac
 
 test('the recipient recovers an open handoff and its ACK across sessions while peers can observe', async (t) => {
   const { as } = await fakeTeamBoard(t);
-  const handoff = '[Optiver] HANDOFF @Lukasinode Run the rehearsal at https://example.com/work/42';
+  const handoff = '[Huawei] HANDOFF @Lukasinode Run the rehearsal at https://example.com/work/42';
   const url = permalink(901, teamRepo);
 
   assert.ok((await as(sender, ['post', '--body', handoff])).includes(url));
@@ -308,7 +308,7 @@ test('the recipient recovers an open handoff and its ACK across sessions while p
     assert.match(await as(observer, ['inbox']), /No open requests/i);
   }
 
-  await as(recipient, ['post', '--body', '[Optiver] ACK 901 I picked this up.']);
+  await as(recipient, ['post', '--body', '[Huawei] ACK 901 I picked this up.']);
   const { run: runCommand } = await import('./board.mjs?handoff-restart');
   for (const args of [['inbox'], ['next', '--timeout', '2']]) {
     const resumed = await as(recipient, args, { runCommand });
@@ -316,26 +316,26 @@ test('the recipient recovers an open handoff and its ACK across sessions while p
     assert.ok(resumed.includes(url));
   }
 
-  await as(recipient, ['post', '--body', '[Optiver] DONE 901 Rehearsal passed.']);
+  await as(recipient, ['post', '--body', '[Huawei] DONE 901 Rehearsal passed.']);
   assert.match(await as(recipient, ['inbox'], { runCommand }), /No open requests/i);
 });
 
 test('only trusted first-line requests and recipient-signed statuses in context affect pickup', async (t) => {
   const messages = [
-    teamComment(1, '[Optiver] HANDOFF @Lukasinode Untrusted public author.', 'outside-account'),
-    teamComment(2, 'FYI @Lukasinode\n[Optiver] HANDOFF @Lukasinode Second line.'),
-    teamComment(3, '> [Optiver] HANDOFF @Lukasinode Quoted example.'),
+    teamComment(1, '[Huawei] HANDOFF @Lukasinode Untrusted public author.', 'outside-account'),
+    teamComment(2, 'FYI @Lukasinode\n[Huawei] HANDOFF @Lukasinode Second line.'),
+    teamComment(3, '> [Huawei] HANDOFF @Lukasinode Quoted example.'),
     teamComment(4, '[Unknown] HANDOFF @Lukasinode Unknown track.'),
-    teamComment(5, '[Optiver] HANDOFF @Lukasinode-other Different recipient.'),
-    teamComment(6, '[Optiver] REVIEW @Lukasinode\nAction starts on second line.'),
-    teamComment(7, '[Optiver] HANDOFF @Lukasinode Regular handoff.'),
+    teamComment(5, '[Huawei] HANDOFF @Lukasinode-other Different recipient.'),
+    teamComment(6, '[Huawei] REVIEW @Lukasinode\nAction starts on second line.'),
+    teamComment(7, '[Huawei] HANDOFF @Lukasinode Regular handoff.'),
     teamComment(8, '[huawei] rEvIeW\t@lUkAsInOdE\tReview the demo.'),
     teamComment(9, '[Huawei] BLOCKER @Lukasinode Urgent device issue.'),
-    teamComment(10, '[Optiver] ACK 7 Seeded impersonation.', observers[0]),
-    teamComment(11, '[Optiver] DONE 7 Sender cannot close.', sender),
-    teamComment(12, '[Huawei] BLOCKED 7 Wrong track.', recipient),
-    teamComment(13, '[Optiver] DONE 70 Wrong request ID.', recipient),
-    teamComment(14, 'Foreshadowing\n[Optiver] DONE 7 Not a status on the first line.', recipient),
+    teamComment(10, '[Huawei] ACK 7 Seeded impersonation.', observers[0]),
+    teamComment(11, '[Huawei] DONE 7 Sender cannot close.', sender),
+    teamComment(12, '[Unknown] BLOCKED 7 Wrong track.', recipient),
+    teamComment(13, '[Huawei] DONE 70 Wrong request ID.', recipient),
+    teamComment(14, 'Foreshadowing\n[Huawei] DONE 7 Not a status on the first line.', recipient),
   ];
   const { as } = await fakeTeamBoard(t, messages);
 
@@ -346,7 +346,7 @@ test('only trusted first-line requests and recipient-signed statuses in context 
   const first = await as(recipient, ['next', '--timeout', '2']);
   assert.deepEqual(first.match(/#issuecomment-\d+/g), ['#issuecomment-7']);
 
-  await as(recipient, ['post', '--body', '[Optiver] BLOCKED 7 Missing access.']);
+  await as(recipient, ['post', '--body', '[Huawei] BLOCKED 7 Missing access.']);
   await as(recipient, ['post', '--body', '[Huawei] DONE 8 Review complete.']);
   const urgent = await as(recipient, ['next', '--timeout', '2']);
   assert.deepEqual(urgent.match(/#issuecomment-\d+/g), ['#issuecomment-9']);
@@ -393,15 +393,15 @@ test('automatic pickup rejects comments returned from a foreign board', async (t
 });
 
 test('embedded receiver gets structured results and skips an older acknowledged request', async (t) => {
-  const older = teamComment(1, '[Optiver] HANDOFF @Lukasinode Earlier rehearsal.');
-  const ack = teamComment(2, '[Optiver] ACK 1 In progress.', recipient);
+  const older = teamComment(1, '[Huawei] HANDOFF @Lukasinode Earlier rehearsal.');
+  const ack = teamComment(2, '[Huawei] ACK 1 In progress.', recipient);
   const newer = teamComment(3, '[Huawei] REVIEW @Lukasinode Check the demo.\nBuild evidence is attached.');
   const { as } = await fakeTeamBoard(t, [older, ack]);
   const embedded = { returnResult: true, runOptions: { expectedLogin: recipient.toLowerCase() } };
 
   assert.equal(await as(recipient, ['whoami'], embedded), recipient);
   assert.deepEqual(await as(recipient, ['inbox'], embedded), [{
-    id: 1, track: 'Optiver', state: 'acknowledged', author: sender, recipient, body: older.body, url: older.html_url,
+    id: 1, track: 'Huawei', state: 'acknowledged', author: sender, recipient, body: older.body, url: older.html_url,
   }]);
 
   let polls = 0;
@@ -419,7 +419,7 @@ test('embedded receiver gets structured results and skips an older acknowledged 
 test('embedded receiver checks account continuity and the canonical issue before posting', async (t) => {
   const { as, calls, posted } = await fakeTeamBoard(t);
   const guarded = { returnResult: true, runOptions: { expectedLogin: recipient } };
-  const body = '[Optiver] ACK 1 In progress.';
+  const body = '[Huawei] ACK 1 In progress.';
   const post = ['post', '--body', body];
   const issuePath = `repos/${teamRepo}/issues/1`;
   const paths = () => calls.splice(0).map(({ path }) => path);

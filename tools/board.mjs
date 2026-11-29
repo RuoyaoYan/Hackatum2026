@@ -232,10 +232,10 @@ export async function run(argv, { gh = github, write = stdout, stateDir = localS
         if (open.length) {
           if (expectedLogin !== undefined) await account(login);
           const entries = [];
-          for (const { comment, track, state } of waiting ? open.slice(0, 1) : open) {
+          for (const { comment, state } of waiting ? open.slice(0, 1) : open) {
             await write(`Request #${comment.id} [${state}]\n${format(comment)}`);
             entries.push({
-              id: comment.id, track: track === 'optiver' ? 'Optiver' : 'Huawei', state,
+              id: comment.id, track: 'Huawei', state,
               author: comment.user.login, recipient: login, body: comment.body, url: comment.html_url,
             });
           }

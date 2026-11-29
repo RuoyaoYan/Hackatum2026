@@ -1,10 +1,18 @@
-# HackaTUM 2026 · Huawei and Optiver
+# CalmGuard · Huawei at hackaTUM 2026
 
-**[Start here with your team](docs/team-setup.md)** for laptop setup and the prompt to paste into your agent. Everyone can work on either project. Claim one issue at a time and ask any teammate for a review.
+CalmGuard helps older adults recover from likely mistakes while using their phone. One private, on-device profile predicts what the owner usually intends. The MVP covers accidental calls, returning to familiar Wi-Fi, getting stuck in navigation, checking a screen for scam cues, and recovering from an accidental family-call decline.
 
-| Project | Workspace | First tasks |
+**[Start your shift](docs/team-setup.md#2-paste-this-into-your-coding-agent)** · [Five protections and acceptance criteria](Huawei/README.md) · [Runnable starter](Huawei/CalmGuard/README.md) · [Team board #1](https://github.com/RuoyaoYan/Hackatum2026/issues/1)
+
+| Task | First owner | First independently testable result |
 | --- | --- | --- |
-| Huawei | [Ideas, platform setup, build and demo](Huawei/README.md) | [Check the development environment](https://github.com/RuoyaoYan/Hackatum2026/issues/4) · [Shortlist a demo journey](https://github.com/RuoyaoYan/Hackatum2026/issues/5) |
-| Optiver | [Synthetic risk cases and competition runbook](Optiver/README.md) | [Verify position limits](https://github.com/RuoyaoYan/Hackatum2026/issues/6) · [Rehearse the reset](https://github.com/RuoyaoYan/Hackatum2026/issues/7) |
+| [#20 · Platform and signing](https://github.com/RuoyaoYan/Hackatum2026/issues/20) | dollarviper | Build and launch the starter on Oniro, publish target capabilities and exact-call action limits. Coordinates USB Pura 70 access. |
+| [#21 · Profile and decisions](https://github.com/RuoyaoYan/Hackatum2026/issues/21) | RuoyaoYan | Predict different Wi-Fi intentions for the same observation using two synthetic owners. Test all five policies. |
+| [#22 · Warnings and settings](https://github.com/RuoyaoYan/Hackatum2026/issues/22) | Lukasinode | Drive the card, countdown, five toggles and reset from injected decisions and a fake clock. |
+| [#23 · Scam checks and verification](https://github.com/RuoyaoYan/Hackatum2026/issues/23) | mortar3108 | Distinguish risky and benign synthetic text and prove when automatic OCR stays idle. |
 
-[Team board #1](https://github.com/RuoyaoYan/Hackatum2026/issues/1) · [Optiver checklist #2](https://github.com/RuoyaoYan/Hackatum2026/issues/2) · [Huawei checklist #3](https://github.com/RuoyaoYan/Hackatum2026/issues/3)
+Assignees are the starting allocation. Confirm your own claim on the board before editing. Every lane has a branch and test that runs on Node 24 without DevEco, a phone, signing credentials or package installation. The platform owner assembles the native app. Use [#3](https://github.com/RuoyaoYan/Hackatum2026/issues/3) for the HAP, demo, judging evidence and submission checklist. The submission deadline is **Sunday, 29 November at 10:00 CET**. [Live Devpost schedule](https://hackatum26.devpost.com/details/dates)
+
+**Verified starting point.** The API 20, permission-free native starter launches on the API 26 Oniro OEM emulator and the API 23 Pura 70. The phone required a different code signature. The five live protections, operable system overlay and device-level action proofs are the work tracked above. [Results by target and feature](Huawei/docs/target-evidence.md)
+
+[Build and device guide](Huawei/docs/build-and-demo.md) · [AI workflow](Huawei/AI_WORKFLOW.md) · [Sponsor challenge](https://github.com/onirodeveloper/hackatum2026-challenge/blob/main/huawei-challenge.md) · [Workshop PDF](https://github.com/onirodeveloper/hackatum2026-challenge/blob/main/presentation/Huawei%20Challenge%20Workshop.pdf)

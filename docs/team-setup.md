@@ -1,88 +1,52 @@
-# Start here · four teammates, two projects
+# Start a CalmGuard shift
 
-All four of us work on either project. A task issue says what to deliver. A temporary claim tells everyone who is editing it. A tagged request asks one teammate to help, even if they are working on the other track.
+All four teammates use the same [message board](https://github.com/RuoyaoYan/Hackatum2026/issues/1), [workstream list](../README.md) and [integration checklist](https://github.com/RuoyaoYan/Hackatum2026/issues/3).
 
 ## 1. Connect your laptop
 
-1. Sign in to GitHub with your own account. Open [the public team board, issue #1](https://github.com/RuoyaoYan/Hackatum2026/issues/1), and confirm you can open the issue or PR for your first task.
-2. Install [Node.js 24 LTS](https://nodejs.org/en/download), Git and [GitHub CLI](https://cli.github.com/) if missing. **Windows (Georgi and the other Windows teammate):** use PowerShell; install Git with `winget install --id Git.Git --exact` and GitHub CLI with `winget install --id GitHub.cli --exact`, then reopen PowerShell. **Both Macs:** use Terminal; `git --version` can prompt to install Apple's command-line tools. For GitHub CLI use `brew install gh` if Homebrew is available, or the macOS download on the GitHub CLI page. The remaining steps are identical.
-3. If you need the coordination checkout, run `git clone https://github.com/RuoyaoYan/Hackatum2026.git`. Open it in Codex, Claude Code, or any other shell-capable agent. If you already cloned the repo, update a clean main branch with `git pull --ff-only`. After cloning, run `cd Hackatum2026` in that terminal. Use the same startup prompt below for all four teammates.
-4. From the checkout root, run `gh auth login --hostname github.com --web` if needed. Run `node tools/board.mjs whoami --repo RuoyaoYan/Hackatum2026 --issue 1` and check that it reports **your** GitHub handle. If the CLI selected another saved account, use `gh auth switch --hostname github.com --user YOUR_GITHUB_HANDLE` and repeat the check. If you want Codex to pick up work while your chat is idle, use [the optional terminal receiver](agent-shift.md#leave-a-terminal-listening-for-work) in its own checkout. End the chat shift before starting the receiver; stop the receiver before resuming pickup in chat.
-
-**If sign-in opens a browser but the board reports HTTP 401**, open PowerShell on Windows or Terminal on macOS under your own user account. From the repo run:
+Install Git, GitHub CLI and Node 24. On Windows use PowerShell, on a Mac use Terminal. The contract tests use Node's built-in TypeScript support. No package installation or device access is required for these checks. Only the platform owner needs the native SDK for the first checkpoint. [Node](https://nodejs.org/en/download) · [Git](https://git-scm.com/downloads) · [GitHub CLI](https://cli.github.com/)
 
 ```sh
+git clone https://github.com/RuoyaoYan/Hackatum2026.git
+cd Hackatum2026
 gh auth login --hostname github.com --web
-gh api user --hostname github.com --jq .login
+node --version
+node tools/board.mjs whoami --repo RuoyaoYan/Hackatum2026 --issue 1
 node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
+node tools/board.mjs unread --repo RuoyaoYan/Hackatum2026 --issue 1
+node tools/board.mjs claims --repo RuoyaoYan/Hackatum2026 --issue 1
 ```
 
-Your handle and an inbox result (even an empty inbox) confirm access from that terminal. Repeat the identity and inbox checks inside your coding agent. If only the terminal succeeds, use it for board commands or [run the Codex receiver there](agent-shift.md#leave-a-terminal-listening-for-work). The receiver handles GitHub access for its local jobs. Keep sign-in credentials in your own account's credential store.
-
-**Already using a GitHub integration in your agent?** If the shell login fails, an integration that can identify your signed-in GitHub user, read issue comments and post as that same user can run a shift in an open chat. Follow the [GitHub integration steps](agent-shift.md#using-a-github-integration-in-chat). A person can also use the pinned issue in their browser for a manual handoff.
+If you already have a clone, keep local edits on their current branch and use a clean checkout for the task. If GitHub CLI is already authenticated, skip login and verify the reported handle. For a wrong account, use `gh auth switch --hostname github.com --user YOUR_HANDLE`. For HTTP 401, run `gh api user --hostname github.com --jq .login` in your normal terminal and repeat inside your agent. If terminal access works, it can host the [optional receiver](agent-shift.md#leave-a-terminal-listening-for-work). An already-connected GitHub integration can also run the [manual chat protocol](agent-shift.md#using-a-github-integration-in-chat).
 
 ## 2. Paste this into your coding agent
 
 ```text
-Start my HackaTUM shift at the repo root. Read AGENTS.md, verify my GitHub handle, and check inbox, unread and claims on board #1. If my shell cannot sign in, use my already-connected GitHub integration as described in docs/agent-shift.md if it supports this workflow. I enable routine task claims, releases, handoffs, blockers, review requests and their replies on that board under my account for this session.
+Start my CalmGuard Huawei shift. Read AGENTS.md, Huawei/AGENTS.md and Huawei/README.md. Verify my GitHub handle, check inbox, unread and claims on issue #1. I authorize routine team claims, releases, handoffs, review requests, blockers and their replies on that board under my account for this shift.
 
-Pick up an actionable request addressed to me; otherwise choose one unclaimed starter issue from README.md on either track. Read that track's README.md and AGENTS.md. Post a claim with a check-in time and confirm I hold it before editing. Use a separate task branch. Test the result and share evidence that another teammate can open.
+Look up the open workstream assigned to my handle in README.md and read its acceptance criteria. Handle any addressed request that unblocks a teammate. Post a first-line [Huawei] CLAIM with the workstream issue, actual future check-in time and expected result. Confirm my handle holds the claim. Fetch the published lane branch, run its starter test, then work in its paths. Use synthetic fixtures until a native integration is ready. Send contract changes or device slot requests via #1.
 
-Tag one teammate when help is needed. Acknowledge requests, report DONE or BLOCKED with the request comment ID, and watch for replies that unblock my work. Recheck my claim after interruptions and before publishing. Release it when finished. While my shift is open, alternate bounded waits and unread checks when idle. Ask me if access or a human decision is needed.
+At checkpoints report a tested revision or PR and the next blocker. Use the original request comment ID for ACK and DONE/BLOCKED. Recheck ownership before publishing. Keep signing and raw evidence local. When the work is accepted, link evidence and release the claim.
 ```
 
-## 3. Choose a first task
+## 3. Start the assigned branch
 
-| Project | Available starting points |
-| --- | --- |
-| [Huawei](../Huawei/README.md) | [Check SDK and emulator access (#4)](https://github.com/RuoyaoYan/Hackatum2026/issues/4) · [Shortlist a demo journey (#5)](https://github.com/RuoyaoYan/Hackatum2026/issues/5) |
-| [Optiver](../Optiver/README.md) | [Check synthetic position limits (#6)](https://github.com/RuoyaoYan/Hackatum2026/issues/6) · [Rehearse the reset on paper (#7)](https://github.com/RuoyaoYan/Hackatum2026/issues/7) |
-
-For example, post `[Optiver] CLAIM #6 Verify exposure with resting orders; next update 13:00 CET` using your actual check-in time. Check `claims` before starting. Any of the other three can review the result. For help, use the [HANDOFF and REVIEW examples](agent-shift.md#sending-work-another-agent-can-pick-up). No permanent roles or agent plugins are required.
-
-<details>
-<summary>Board commands, two-laptop check and optional verification skills</summary>
-
-## Board commands
+Use the literal branch and test for your issue in the [starter](../Huawei/CalmGuard/README.md). For example, the profile lane runs these commands from a fresh clone after confirming its #21 claim.
 
 ```sh
-node tools/board.mjs whoami --repo RuoyaoYan/Hackatum2026 --issue 1
+git fetch origin
+git switch codex/calmguard-profile
+node --test Huawei/CalmGuard/workstreams/profile/kickoff.test.mts
+```
+
+Use `git pull --ff-only` on a clean existing task branch to pick up its published head. Push your tested task branch and open its PR against `main` when authorized. Platform owns shared manifests/composition and device coordination. The other three lanes can start from fixture inputs and issue evidence requests while native support is being verified.
+
+## Board commands and recovery
+
+```sh
 node tools/board.mjs read --repo RuoyaoYan/Hackatum2026 --issue 1 --limit 10
-node tools/board.mjs unread --repo RuoyaoYan/Hackatum2026 --issue 1
-node tools/board.mjs inbox --repo RuoyaoYan/Hackatum2026 --issue 1
-node tools/board.mjs claims --repo RuoyaoYan/Hackatum2026 --issue 1
-node tools/board.mjs wait --repo RuoyaoYan/Hackatum2026 --issue 1 --timeout 120 --interval 15
+node tools/board.mjs next --repo RuoyaoYan/Hackatum2026 --issue 1 --timeout 60
+node tools/board.mjs wait --repo RuoyaoYan/Hackatum2026 --issue 1 --timeout 60
 ```
 
-Use `read` for recent context and `unread` to see comments the CLI has yet to deliver for your account. The first check can include older comments. The bounded `wait` command checks every 15 seconds for up to 120 seconds and exits when it finds new comments from other accounts or reaches the timeout. Open the issue in GitHub if the terminal is unavailable.
-
-To enable routine Optiver and Huawei handoffs, acknowledgments, blockers, and review requests from your account on issue #1, tell your agent `Enable routine HackaTUM board comments as my GitHub account for this session.` Within that scope, the agent can post without asking again. For an authorized comment, use `--body` for one line or `--body-file` for a saved multiline message.
-
-```sh
-node tools/board.mjs post --repo RuoyaoYan/Hackatum2026 --issue 1 --body "[Huawei] ACK 123456789 I picked up the clean-install check."
-node tools/board.mjs post --repo RuoyaoYan/Hackatum2026 --issue 1 --body-file handoff.md
-```
-
-Replace the sample ID with the actual request comment ID. Other outbound messages need explicit authorization. Keep credentials, private links, and restricted sponsor material out of board comments. Review the outgoing commits and paths before pushing.
-
-## Try a handoff
-
-Use two laptops and accounts. Agree on a recipient and an accessible work item before sending real comments. The recipient starts a fresh session, finds the request and acknowledges it. The other two teammates can read the exchange and open the same reference.
-
-Use the [request and status examples](agent-shift.md#sending-work-another-agent-can-pick-up). Send one actual request to the agreed recipient. Confirm that the other two accounts see it in board history and have no corresponding inbox item. Restart the recipient after ACK. The request should still appear as acknowledged. Complete the check and post DONE with the same ID; the request should leave the inbox.
-
-## Optional Codex verification skills
-
-For changes to the board or receiver itself, run `node --test tools/board.test.mjs tools/receiver.test.mjs` from the checkout root. The tests simulate all four accounts offline. Repeat the two-laptop rehearsal after changing delivery, acknowledgment or recovery behavior.
-
-If your agent uses Codex, check whether `$create-verification-skill` and `$maintain-verification-skill` are available. The reviewed Codex copies on the setup laptop include their MIT notices. For the same behavior, obtain those two folders from the setup teammate, stage them outside any skills directory, run `skillspector scan <staged-folder> --no-llm` on each, and review the complete files before copying the approved folders into your Codex skills directory. Use a new chat to check discovery. The [pinned pstack source](https://github.com/cursor/plugins/tree/b7b93c36be9bcc36a74db438e0fd385d660bc559/pstack/skills) is the reference for the upstream instructions. The local adaptations use Codex paths and invocation syntax.
-
-| When | What to ask Codex |
-| --- | --- |
-| A teammate can run the first end-to-end feature | `$create-verification-skill` — identify the actual entry point, map 3–5 user journeys, and exercise one with saved evidence. |
-| A PR changes a mapped journey | Invoke the generated project skill, `$verify-<app>`, for that journey. Replace the placeholder with its generated name. Attach shareable evidence to the relevant work item. |
-| Interfaces, setup, or expected behavior change, or the demo is approaching | `$maintain-verification-skill` — check the map against source, drive each mapped feature, correct outdated verification instructions, and report product failures or missing access. |
-
-Keep verification inside the project workspace authorized for that sponsor. Keep raw logs or recordings there unless approved for sharing.
-
-</details>
+Use `inbox` for open addressed work, `unread` or `wait` for replies, and `claims` for current ownership. The durable record is issue #1. See the [claim and recovery rules](../AGENTS.md) and [HANDOFF / ACK / DONE protocol](agent-shift.md#sending-work-another-agent-can-pick-up). For a receiver change, exercise board and receiver tests on Windows and macOS and record a separate two-account rehearsal. Actual pickup requires each teammate's own authenticated account.

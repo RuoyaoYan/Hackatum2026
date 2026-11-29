@@ -1,8 +1,8 @@
 const teamRepo = 'RuoyaoYan/Hackatum2026';
 export const teamBoardUrl = `https://github.com/${teamRepo}/issues/1`;
 const team = new Set(['ruoyaoyan', 'lukasinode', 'dollarviper', 'mortar3108']);
-const requestLine = /^\[(Optiver|Huawei)\][ \t]+(?:HANDOFF|REVIEW|BLOCKER)[ \t]+@([a-z0-9-]+)[ \t]+\S.*$/i;
-const statusLine = /^\[(Optiver|Huawei)\][ \t]+(ACK|DONE|BLOCKED)[ \t]+([1-9]\d*)(?:[ \t]+.*)?$/i;
+const requestLine = /^\[(Huawei)\][ \t]+(?:HANDOFF|REVIEW|BLOCKER)[ \t]+@([a-z0-9-]+)[ \t]+\S.*$/i;
+const statusLine = /^\[(Huawei)\][ \t]+(ACK|DONE|BLOCKED)[ \t]+([1-9]\d*)(?:[ \t]+.*)?$/i;
 
 export function checkTeamBoard(repo, issue) {
   if (repo.toLowerCase() !== teamRepo.toLowerCase() || issue !== '1') {
@@ -26,7 +26,7 @@ export function activeClaims(comments) {
     const firstLine = comment.body.split(/\r?\n/, 1)[0];
     // A third teammate records a recovery agreed with the replacement. Tying it to the
     // observed claim ID prevents two recoveries from replacing each other silently.
-    const transfer = /^\[(Huawei|Optiver)\] +REASSIGN +#([1-9]\d*) +@([a-z0-9-]+) +from +([1-9]\d*) +(.+)$/i.exec(firstLine);
+    const transfer = /^\[(Huawei)\] +REASSIGN +#([1-9]\d*) +@([a-z0-9-]+) +from +([1-9]\d*) +(.+)$/i.exec(firstLine);
     if (transfer) {
       const [, track, issue, replacement, observedId, detail] = transfer;
       const current = claims.get(issue);
@@ -36,7 +36,7 @@ export function activeClaims(comments) {
       }
       continue;
     }
-    const match = /^\[(Huawei|Optiver)\] +(CLAIM|RELEASE) +#([1-9]\d*)(?: +(.+))?$/i.exec(firstLine);
+    const match = /^\[(Huawei)\] +(CLAIM|RELEASE) +#([1-9]\d*)(?: +(.+))?$/i.exec(firstLine);
     if (!match || Number(match[3]) <= 3) continue;
     const [, track, action, issue, detail] = match;
     const current = claims.get(issue);
