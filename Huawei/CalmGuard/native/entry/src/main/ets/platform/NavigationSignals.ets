@@ -7,7 +7,7 @@ class Visit {
   constructor(route: string, time: number) { this.route = route; this.time = time; }
 }
 
-class NavigationSignals {
+export class NavigationSignals {
   private pages: Visit[] = [];
   private backs: number[] = [];
   private lastPrompt: number = -300000;

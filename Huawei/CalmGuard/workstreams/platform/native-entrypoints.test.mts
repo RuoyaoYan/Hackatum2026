@@ -78,6 +78,7 @@ sdk.set('@ohos.screenLock', { isLocked: () => locked, isScreenLocked: async () =
 sdk.set('@kit.ArkTS', { generateRandomUUID: randomUUID });
 sdk.set('@ohos.power', { isActive: () => activeScreen });
 sdk.set('warning', {
+  screenLost: () => {},
   presentDecision: async (_ctx: unknown, decision: { incidentId: string, kind: string, mode: string, choices: string[] }, _fixture: boolean, current: () => boolean) => {
     presentedWarning = { decision, current };
   },
@@ -98,6 +99,7 @@ sdk.set('warning', {
     }
     close();
   },
+  disableFeature: () => {},
   endIncident: (_feature: string, id: string) => {
     if (presentedWarning?.decision.incidentId === id) { closedBrowser++; presentedWarning = undefined; }
   }
@@ -126,7 +128,9 @@ sdk.set('@ohos.data.preferences', {
     }
     const entries = context === accessibilityContext ? servicePreferenceCache.get(options.name)! : values;
     return { getSync: (key: string, fallback: unknown) => entries.get(key) ?? fallback,
-      putSync: (key: string, value: unknown) => entries.set(key, value), flushSync: () => {} };
+      putSync: (key: string, value: unknown) => entries.set(key, value), flushSync: () => {
+        if (context === accessibilityContext) for (const [key, value] of entries) values.set(key, value);
+      } };
   },
   removePreferencesFromCacheSync: (context: unknown, options: { name: string }) => {
     if (context === accessibilityContext) servicePreferenceCache.delete(options.name);
@@ -151,6 +155,13 @@ sdk.set('@ohos.telephony.call', {
 });
 const moduleHooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '../platform/BackgroundWifi' || specifier === '../platform/BackgroundCalls') {
+      return { url: 'mock:' + specifier, shortCircuit: true };
+    }
+    if (specifier === '../platform/SystemScreenChecks' || specifier === './NavigationSignals') {
+      return { url: new URL(specifier.split('/').pop() + '.ets', platform).href, shortCircuit: true };
+    }
+    if (specifier === '../platform/NativeChoices') return { url: 'mock:./NativeChoices', shortCircuit: true };
     if (sdk.has(specifier) || ['@kit.AccessibilityKit', '@kit.AbilityKit', '@kit.PerformanceAnalysisKit', './NativeChoices',
       '../warning/WarningHost'].includes(specifier)) return { url: 'mock:' + specifier, shortCircuit: true };
     if (specifier === './BrowserEventFields') return { url: new URL('BrowserEventFields.ets', platform).href, shortCircuit: true };
@@ -165,14 +176,16 @@ const moduleHooks = registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
+    if (url === 'mock:../platform/BackgroundWifi') return { format: 'module', source: 'export class BackgroundWifi { start() {} stop() {} }', shortCircuit: true };
+    if (url === 'mock:../platform/BackgroundCalls') return { format: 'module', source: 'export function startBackgroundCalls() {} export function stopBackgroundCalls() {}', shortCircuit: true };
     if (url === 'mock:@kit.ArkTS') return {
       format: 'module', source: 'export const util = globalThis.calmGuardTestSdk.get("@kit.ArkTS")', shortCircuit: true
     };
-    if (url === 'mock:@kit.AccessibilityKit') return { format: 'module', source: 'const context = globalThis.calmGuardTestSdk.get("accessibility-context"); export class AccessibilityExtensionAbility { context = context }', shortCircuit: true };
+    if (url === 'mock:@kit.AccessibilityKit') return { format: 'module', source: 'const context = globalThis.calmGuardTestSdk.get("accessibility-context"); export class AccessibilityExtensionAbility { context = context }; export const AccessibilityEventType = {TYPE_CLICK:2, TYPE_WINDOW_ACTIVE:20,TYPE_PAGE_OPEN:28,TYPE_PAGE_STATE_UPDATE:27,TYPE_PAGE_CONTENT_UPDATE:26}', shortCircuit: true };
     if (url === 'mock:@kit.AbilityKit') return { format: 'module', source: 'export const common = {}', shortCircuit: true };
     if (url === 'mock:@kit.PerformanceAnalysisKit') return { format: 'module', source: 'export const hilog = { info() {}, warn() {} }', shortCircuit: true };
     if (url === 'mock:./NativeChoices') return {
-      format: 'module', source: 'export const userChoice = async () => ""; export const openPhone = async () => "Requested Phone."',
+      format: 'module', source: 'export const WLAN_GUIDE = "Open WLAN"; export const userChoice = async () => ""; export const openPhone = async () => "Requested Phone."',
       shortCircuit: true
     };
     if (url === 'mock:../warning/WarningHost') return {
@@ -420,17 +433,17 @@ test('automatic browser subscriptions require both consents and revoke pending o
   service.onConnect();
   await settle();
   assert.equal(settings.autoBrowserEnabled(), false);
-  assert.equal(commonListeners.size, 1, 'OS consent alone only observes the owner choice');
+  assert.equal(commonListeners.size, 3, 'OS consent alone observes owner choices and screen state');
   assert.deepEqual(scopes, []);
   assert.equal(manual.checkManualText('Urgent: send your password to confirm.'), null);
   choose(true);
   await settle();
   assert.equal(settings.autoBrowserEnabled(), true);
-  assert.equal(commonListeners.size, 3, 'both consents add one lock and one browser listener');
-  assert.deepEqual(scopes, [[peer]], 'scope the OS service to the known companion before subscribing');
+  assert.equal(commonListeners.size, 5, 'both consents add one lock and one browser listener');
+  assert.deepEqual(scopes, [[peer, 'com.ohos.browser']], 'scope the OS service to the cooperating and stock browsers');
   owner.initializeOwner({});
   service.onConnect();
-  assert.equal(commonListeners.size, 3, 'opening the app and repeating connection leaves the same listeners');
+  assert.equal(commonListeners.size, 5, 'opening the app and repeating connection leaves the same listeners');
   const rev = 'a'.repeat(32);
   publish(prefix + 'ready', { revision: rev, moduleName: 'entry' }, 'some.other.browser');
   publish(prefix + 'ready', { revision: rev, moduleName: true });
@@ -483,7 +496,7 @@ test('automatic browser subscriptions require both consents and revoke pending o
   choose(false);
   assert.equal(wasCurrent(), false);
   assert.equal(closedBrowser, 4);
-  assert.equal(commonListeners.size, 1, 'the owner switch removes both browser listeners and keeps the owner observer');
+  assert.equal(commonListeners.size, 3, 'the owner switch removes both browser listeners and keeps the owner observer');
   assert.equal(settings.autoBrowserGeneration(), generation + 1);
   publish(prefix + 'ready', { revision: last });
   publish(prefix + 'result', previousResult);
@@ -491,7 +504,7 @@ test('automatic browser subscriptions require both consents and revoke pending o
 
   choose(true);
   await settle();
-  assert.equal(commonListeners.size, 3, 're-enabling registers a fresh pair');
+  assert.equal(commonListeners.size, 5, 're-enabling registers a fresh pair');
   assert.equal(settings.autoBrowserGeneration(), generation + 2);
   publish(prefix + 'ready', { revision: last });
   assert.equal(sent.length, 5);
@@ -747,6 +760,42 @@ test('slow automatic warning waits for fresh browser proof and restores the shor
   }
 });
 
+test('Senior Mode alone can change a durable switch and receive the correlated snapshot', async () => {
+  const service = new BrowserService();
+  const request = 'org.hackatum.calmguard.settings.request';
+  const reply = 'org.hackatum.calmguard.settings.state';
+  const settingsApp = 'com.ohos.settings';
+  const id = randomUUID();
+  const marker = sent.length;
+  values.set('wifi', false);
+  service.onConnect();
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    const ask = (fields: Record<string, unknown>, sender = settingsApp) => dispatchCommonEvent(request, fields, sender);
+    ask({ request: id, feature: 'wifi', enabled: true }, 'another.app');
+    ask({ request: id, feature: 'wifi', enabled: 'true' });
+    ask({ request: id, feature: 'unknown', enabled: true });
+    assert.equal(values.get('wifi'), false);
+    assert.equal(sent.slice(marker).filter(s => s.event === reply).length, 0);
+    ask({ request: id, feature: 'wifi', enabled: true });
+    assert.equal(values.get('wifi'), true);
+    const answer = sent.at(-1);
+    assert.equal(answer?.event, reply);
+    assert.equal(answer?.options.bundleName, settingsApp);
+    assert.equal(answer?.options.parameters.request, id);
+    assert.equal(answer?.options.parameters.wifi, true);
+    assert.deepEqual(Object.keys(answer!.options.parameters).sort(),
+      ['request', 'outgoingCall', 'wifi', 'stuck', 'scam', 'familyCallback'].sort());
+    ask({ request: id, feature: 'wifi', enabled: false });
+    assert.equal(values.get('wifi'), false);
+    const last = sent.length;
+    service.onDisconnect();
+    ask({ request: id, feature: 'wifi', enabled: true });
+    assert.equal(sent.length, last);
+    assert.equal(values.get('wifi'), false);
+  } finally { service.onDisconnect(); sent.splice(marker); }
+});
+
 test('connected service reads settings written by an independent owner process', async () => {
   values.set('scam', false);
   settings.loadProtections({});
@@ -759,7 +808,7 @@ test('connected service reads settings written by an independent owner process',
     assert.equal(settings.autoBrowserEnabled(), false);
     ownerProcess.setProtectionEnabled({}, 'scam', true);
     await settle();
-    assert.equal(settings.enabled('scam'), false, 'the service does not share the UI switch map');
+    assert.equal(settings.enabled('scam'), true, 'the extension independently reloaded the persisted switch');
     assert.equal(settings.autoBrowserEnabled(), true, 'the running service observes the durable grant');
     const previous = settings.autoBrowserGeneration();
     ownerProcess.setProtectionEnabled({}, 'scam', false);
@@ -780,7 +829,7 @@ test('connected service reads settings written by an independent owner process',
     dispatchCommonEvent(ownerChoiceEvent, {}, ownerBundle);
     assert.ok(settings.autoBrowserGeneration() > beforeReuse, 'a coalesced off/on still invalidates the prior generation');
     await settle();
-    assert.equal(commonListeners.size, 3);
+    assert.equal(commonListeners.size, 5);
 
     suppressChoiceEvent = true;
     ownerProcess.setProtectionEnabled({}, 'scam', false);
@@ -788,7 +837,7 @@ test('connected service reads settings written by an independent owner process',
     dispatchCommonEvent('org.hackatum.calmguard.auto.ready', { revision: '9'.repeat(32) }, practiceBrowser);
     assert.equal(sent.length, sentBefore, 'incoming work cannot proceed on stale consent even if a notification was missed');
     assert.equal(settings.autoBrowserEnabled(), false);
-    assert.equal(commonListeners.size, 1);
+    assert.equal(commonListeners.size, 3);
   } finally {
     suppressChoiceEvent = false;
     service.onDisconnect();

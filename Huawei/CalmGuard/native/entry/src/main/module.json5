@@ -9,6 +9,12 @@
     "pages": "$profile:main_pages",
     "requestPermissions": [
       { "name": "ohos.permission.GET_NETWORK_INFO" },
+      { "name": "ohos.permission.GET_WIFI_INFO" },
+      {
+        "name": "ohos.permission.READ_CALL_LOG",
+        "reason": "$string:family_history_reason",
+        "usedScene": { "abilities": ["ProtectionSettingsAbility", "CalmGuardBrowserService"], "when": "always" }
+      },
       { "name": "ohos.permission.SYSTEM_FLOAT_WINDOW" },
       { "name": "ohos.permission.SET_TELEPHONY_STATE" },
       { "name": "ohos.permission.ACCESSIBILITY_EXTENSION_ABILITY" },
@@ -36,7 +42,6 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "skills": [
-          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] },
           { "actions": ["ohos.want.action.sendData"], "uris": [{ "type": "text/plain" }] }
         ]
       },

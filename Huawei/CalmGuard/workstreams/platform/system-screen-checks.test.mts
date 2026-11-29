@@ -31,7 +31,7 @@ const hooks = registerHooks({
       const mocks: Record<string,string> = {
         '@kit.AccessibilityKit':'export const AccessibilityEventType='+lookup+'.get("events")',
         '@kit.PerformanceAnalysisKit':'export const hilog={info(){},warn(){}}',
-        './ProtectionState':'export const enabled=f=>'+lookup+'.get("enabled")(f), generation=()=>'+lookup+'.get("rev"), autoBrowserEnabled=()=>enabled("scam"), autoBrowserGeneration=generation;',
+        './ProtectionState':'export const enabled=f=>'+lookup+'.get("enabled")(f), generation=()=>'+lookup+'.get("rev"), autoBrowserEnabled=()=>enabled("scam"), autoBrowserGeneration=generation, serviceChoiceCurrent=(ctx,f)=>enabled(f);',
         './OwnerModel':'export const ownerDecision=(o,...args)=>'+lookup+'.get("decide")(o,...args);',
         '../warning/WarningHost':'export const warningHost={presentBackgroundDecision:(...args)=>'+lookup+'.get("present")(...args),endIncident:(...args)=>'+lookup+'.get("close")(...args)};',
       };

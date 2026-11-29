@@ -1,6 +1,16 @@
 {
   "string": [
-    { "name": "browser_service_label", "value": "CalmGuard browser protection" },
-    { "name": "browser_service_description", "value": "Check that the CalmGuard practice browser is in front before showing automatic warnings. The browser sends only risk indicators from its on-device text check." }
+    {
+      "name": "browser_service_label",
+      "value": "CalmGuard background protections"
+    },
+    {
+      "name": "browser_service_description",
+      "value": "Run the protections you choose in Settings. Check supported browser pages locally and offer help for calls, Wi-Fi and navigation."
+    },
+    {
+      "name": "family_history_reason",
+      "value": "Distinguish a missed call from a declined call for the family contact you select."
+    }
   ]
 }

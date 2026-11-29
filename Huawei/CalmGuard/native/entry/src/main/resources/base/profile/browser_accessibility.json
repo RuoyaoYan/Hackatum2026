@@ -1,6 +1,10 @@
 {
-  "accessibilityCapabilities": ["retrieve"],
-  "accessibilityAbilityTypes": ["generic"],
-  "accessibilityCapabilityRationale": "Confirm that the CalmGuard practice browser is in front before showing an automatic warning.",
+  "accessibilityCapabilities": [
+    "retrieve"
+  ],
+  "accessibilityAbilityTypes": [
+    "generic"
+  ],
+  "accessibilityCapabilityRationale": "Check static text in the supported browser and recognize repeated navigation in Settings and the browser when their protections are on.",
   "settingsAbility": "ProtectionSettingsAbility"
 }

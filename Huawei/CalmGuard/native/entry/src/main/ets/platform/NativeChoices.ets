@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import type { Want } from '@kit.AbilityKit';
+import type { AccessibilityExtensionContext } from '@kit.AccessibilityKit';
 import { settings } from '@kit.BasicServicesKit';
 import type { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -66,7 +67,7 @@ export async function openWifiSettings(context: common.UIAbilityContext): Promis
 // Ask the OS for Phone. A resolved request does not prove Phone reached the front (measured on
 // Oniro: the card closed and Settings kept focus), so the result always includes the manual step.
 // Never throws; never dials a number.
-export async function openPhone(context: common.UIAbilityContext, choice: string = 'callBack'): Promise<string> {
+export async function openPhone(context: common.UIAbilityContext | AccessibilityExtensionContext, choice: string = 'callBack'): Promise<string> {
   const manual = phoneGuide(choice);
   try {
     await context.startAbility({ action: 'ohos.want.action.dial' });

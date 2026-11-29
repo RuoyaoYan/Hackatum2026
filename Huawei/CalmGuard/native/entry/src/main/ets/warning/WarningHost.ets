@@ -87,7 +87,7 @@ class WarningHost {
   }
 
   disableFeature(feature: string): void {
-    if (this.active?.decision.feature === feature && this.active.ui) {
+    if (this.active?.decision.feature === feature) {
       this.cancel('Protection disabled. Warning closed.');
     }
   }
@@ -189,6 +189,12 @@ class WarningHost {
     await this.present(context, context, decision, fixture, stillEnabled, onChoice, observedSessionClosed);
   }
 
+  async presentBackgroundDecision(context: common.Context, decision: DecisionV1,
+      stillCurrent: () => boolean, onChoice: (choice: string) => Promise<string>,
+      onClosed?: () => void, confirmForeground?: () => Promise<boolean>): Promise<void> {
+    await this.present(context, undefined, decision, false, stillCurrent, onChoice, onClosed, confirmForeground);
+  }
+
   async presentBrowserDecision(context: common.Context, decision: DecisionV1, stillEnabled: () => boolean,
       onChoice: (choice: string) => Promise<string>, onClosed: () => void, confirmForeground: () => Promise<boolean>,
       confirmInput: (acknowledged: boolean) => Promise<boolean>): Promise<void> {
@@ -203,8 +209,8 @@ class WarningHost {
       status('Finish the current check first.');
       return;
     }
-    const externalObservation = !!observedSessionClosed && !fixture &&
-      (decision.feature === 'outgoingCall' || decision.feature === 'scam');
+    const externalObservation = !fixture && (ui === undefined ||
+      (!!observedSessionClosed && (decision.feature === 'outgoingCall' || decision.feature === 'scam')));
     if ((!this.foreground && !externalObservation) || !stillEnabled()) {
       status('Protection is off or the check left the foreground.');
       return;
@@ -269,7 +275,7 @@ class WarningHost {
     const storage = new LocalStorage();
     storage.setOrCreate('warningId', session.id);
     storage.setOrCreate('warningFixture', session.fixture);
-    storage.setOrCreate('virtualCall', !!session.onClosed && session.decision.feature === 'outgoingCall');
+    storage.setOrCreate('virtualCall', !!session.ui && !!session.onClosed && session.decision.feature === 'outgoingCall');
     storage.setOrCreate('warningDecision', session.decision);
     storage.setOrCreate('hostAcceptsInput', false);
     session.storage = storage;
