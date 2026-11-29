@@ -45,7 +45,9 @@ export struct WarningCard {
 // The host mounts a new instance for every (feature, incidentId, generation).
 @Component
 export struct DecisionCard {
-  decision: WarningDecision
+  decision: WarningDecision = {
+    version: 1, kind: 'quiet', feature: 'wifi', incidentId: 'idle', generation: 0, mode: 'none', choices: []
+  }
   @Prop @Watch('updateReadiness') hostAcceptsInput: boolean = false
   onOperable: (decision: WarningDecision) => void = () => {}
   onChoice: (decision: WarningDecision, choice: string) => void = () => {}

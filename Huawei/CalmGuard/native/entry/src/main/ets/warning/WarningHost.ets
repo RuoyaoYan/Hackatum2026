@@ -1,0 +1,377 @@
+import { abilityAccessCtrl, common } from '@kit.AbilityKit';
+import { display, window } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { DecisionV1 } from '../integrated/CalmGuardModel';
+import { WarningDecision } from '../integrated/warnings/CardCopy';
+import { generation } from '../platform/ProtectionState';
+import { markOperable } from '../platform/OwnerModel';
+import {
+  cancelWifiObservation, declineWifiVisit, forgetSavedPlace, leaveSavedPlace,
+  readFixtureWifiCheck, readOwnerWifiCheck, recordWifiVisit
+} from '../platform/WifiCheck';
+
+const FLOAT_PERMISSION = 'ohos.permission.SYSTEM_FLOAT_WINDOW';
+
+class WarningSession {
+  readonly id: number;
+  readonly fixture: boolean;
+  readonly context: common.UIAbilityContext;
+  decision: DecisionV1 = new DecisionV1();
+  stillEnabled: () => boolean = () => false;
+  action?: (choice: string) => Promise<string>;
+  onClosed?: () => void;
+  floating?: window.Window;
+  shown: boolean = false;
+  operable: boolean = false;
+  selecting: boolean = false;
+  readyTimer: number = -1;
+
+  constructor(id: number, fixture: boolean, context: common.UIAbilityContext) {
+    this.id = id;
+    this.fixture = fixture;
+    this.context = context;
+  }
+}
+
+function status(message: string): void {
+  AppStorage.setOrCreate('warningStatus', message);
+  AppStorage.setOrCreate('wifiStatus', message);
+  hilog.info(0x0000, 'CalmGuard', '%{public}s', message);
+}
+
+async function removeWindow(floating: window.Window): Promise<void> {
+  try {
+    await floating.destroyWindow();
+  } catch (error) {
+    hilog.warn(0x0000, 'CalmGuard', 'Window cleanup returned %{public}d', (error as BusinessError).code);
+  }
+}
+
+class WarningHost {
+  private enabled: boolean = false;
+  private foreground: boolean = false;
+  private sequence: number = 0;
+  private active?: WarningSession;
+  private editingVisit: boolean = false;
+  private readonly access = abilityAccessCtrl.createAtManager();
+
+  setForeground(value: boolean): void {
+    this.foreground = value;
+    if (!value && (this.editingVisit || (this.active && !this.active.floating))) {
+      this.cancel('Check cancelled when CalmGuard left the foreground.');
+    }
+  }
+
+  setEnabled(value: boolean, announce: boolean = true): void {
+    this.enabled = value;
+    AppStorage.setOrCreate('wifiEnabled', value);
+    if (announce && (!this.active || this.active.decision.feature === 'wifi')) {
+      this.cancel(value ? 'Ready for a one-time Wi-Fi check.' : 'Wi-Fi checks are off.');
+    }
+  }
+
+  disableFeature(feature: string): void {
+    if (this.active?.decision.feature === feature) {
+      this.cancel('Protection disabled. Warning closed.');
+    }
+  }
+
+  shutdown(): void {
+    this.enabled = false;
+    AppStorage.setOrCreate('wifiEnabled', false);
+    this.cancel('CalmGuard closed.');
+  }
+
+  private cancel(message: string): void {
+    const previous = this.active;
+    this.sequence++;
+    this.editingVisit = false;
+    this.active = undefined;
+    cancelWifiObservation();
+    if (previous && previous.readyTimer !== -1) {
+      clearTimeout(previous.readyTimer);
+    }
+    if (previous?.floating) {
+      removeWindow(previous.floating);
+    }
+    if (previous?.onClosed) {
+      previous.onClosed();
+    }
+    AppStorage.setOrCreate('wifiBusy', false);
+    status(message);
+  }
+
+  async changePlace(context: common.UIAbilityContext, operation: string): Promise<void> {
+    if (!this.enabled || !this.foreground || this.active || this.editingVisit) {
+      return;
+    }
+    this.editingVisit = true;
+    const revision = ++this.sequence;
+    const current = (): boolean => this.sequence === revision && this.enabled && this.foreground;
+    AppStorage.setOrCreate('wifiBusy', true);
+    try {
+      let result: string;
+      if (operation === 'save') {
+        result = await recordWifiVisit(context, current);
+      } else if (operation === 'leave') {
+        result = await leaveSavedPlace(context, current);
+      } else {
+        result = await forgetSavedPlace(context);
+      }
+      if (current()) {
+        this.cancel(result);
+      }
+    } catch (error) {
+      if (current()) {
+        this.cancel('Could not update the saved place. Platform error ' + (error as BusinessError).code + '.');
+      }
+    }
+  }
+
+  private granted(session: WarningSession): boolean {
+    return this.access.checkAccessTokenSync(session.context.applicationInfo.accessTokenId, FLOAT_PERMISSION)
+      === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+  }
+
+  async check(context: common.UIAbilityContext, fixture: boolean): Promise<void> {
+    if (!this.enabled || !this.foreground || this.active || this.editingVisit) {
+      return;
+    }
+    const session = new WarningSession(++this.sequence, fixture, context);
+    session.decision.feature = 'wifi';
+    const consent = generation('wifi');
+    session.stillEnabled = (): boolean => this.enabled && generation('wifi') === consent;
+    this.active = session;
+    AppStorage.setOrCreate('wifiBusy', true);
+    const incident = 'wifi-' + session.id;
+    try {
+      const result = fixture ? readFixtureWifiCheck(session.id, incident) :
+        await readOwnerWifiCheck(context, consent, incident);
+      if (this.active !== session || !session.stillEnabled()) {
+        return;
+      }
+      if (!result.warning) {
+        this.cancel('Quiet. ' + result.status);
+        return;
+      }
+      session.decision = result.decision;
+      await this.show(session);
+    } catch (error) {
+      this.failed(session, error as BusinessError);
+    }
+  }
+
+  async presentDecision(context: common.UIAbilityContext, decision: DecisionV1, fixture: boolean,
+      stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>,
+      observedCallClosed?: () => void): Promise<void> {
+    if (this.active || this.editingVisit) {
+      status('Finish the current check first.');
+      return;
+    }
+    const observedCall = !!observedCallClosed && !fixture && decision.feature === 'outgoingCall';
+    if ((!this.foreground && !observedCall) || !stillEnabled()) {
+      status('Protection is off or the check left the foreground.');
+      return;
+    }
+    if (decision.kind !== 'warning' || decision.choices.length !== 2) {
+      status('Quiet. No warning needed.');
+      return;
+    }
+    const session = new WarningSession(++this.sequence, fixture, context);
+    session.decision = decision;
+    session.stillEnabled = stillEnabled;
+    session.action = onChoice;
+    session.onClosed = observedCallClosed;
+    this.active = session;
+    try {
+      await this.show(session);
+    } catch (error) {
+      this.failed(session, error as BusinessError);
+    }
+  }
+
+  endIncident(feature: string, incidentId: string, generation: number): void {
+    const decision = this.active?.decision;
+    if (decision && decision.feature === feature && decision.incidentId === incidentId &&
+        decision.generation === generation) {
+      this.cancel('Warning closed because the observation ended.');
+    }
+  }
+
+  private failed(session: WarningSession, error: BusinessError): void {
+    if (this.active === session) {
+      this.cancel('Cross-app warning unavailable. Platform error ' + error.code + '.');
+    }
+  }
+
+  private async show(session: WarningSession): Promise<void> {
+    if (!this.granted(session)) {
+      this.cancel('Cross-app warning unavailable. The system floating-window permission is missing.');
+      return;
+    }
+    const floating = await window.createWindow({
+      name: 'CalmGuardWarning' + session.id, windowType: window.WindowType.TYPE_FLOAT, ctx: session.context
+    });
+    if (this.active !== session) {
+      await removeWindow(floating);
+      return;
+    }
+    session.floating = floating;
+    floating.on('windowEvent', (event: window.WindowEventType) => {
+      if (this.active === session && (event === window.WindowEventType.WINDOW_HIDDEN ||
+        event === window.WindowEventType.WINDOW_DESTROYED)) {
+        this.cancel('Warning closed because its window was lost.');
+      }
+    });
+    const screen = display.getDefaultDisplaySync();
+    const width = Math.min(Math.floor(screen.width * 0.92), Math.round(390 * screen.densityPixels));
+    const height = Math.min(Math.floor(screen.height * 0.72), Math.round(376 * screen.densityPixels));
+    await floating.resize(width, height);
+    await floating.moveWindowTo(Math.floor((screen.width - width) / 2), Math.floor(screen.height * 0.18));
+    await floating.setWindowTouchable(true);
+    await floating.setWindowFocusable(true);
+    const storage = new LocalStorage();
+    storage.setOrCreate('warningId', session.id);
+    storage.setOrCreate('warningFixture', session.fixture);
+    storage.setOrCreate('virtualCall', !!session.onClosed);
+    storage.setOrCreate('warningDecision', session.decision);
+    storage.setOrCreate('hostAcceptsInput', false);
+    await floating.loadContent('pages/WarningOverlay', storage);
+    if (this.active !== session) {
+      return;
+    }
+    await floating.showWindow();
+    if (this.active !== session) {
+      return;
+    }
+    session.shown = this.granted(session) && floating.isWindowShowing() && floating.getWindowProperties().touchable;
+    if (!session.shown || !session.stillEnabled()) {
+      this.cancel('Warning closed because its window was unavailable.');
+      return;
+    }
+    session.readyTimer = setTimeout(() => {
+      if (this.active === session && !session.operable) {
+        this.cancel('Warning closed because both controls could not be shown.');
+      }
+    }, 8000);
+    storage.set('hostAcceptsInput', true);
+  }
+
+  private match(id: number, decision: WarningDecision): WarningSession | undefined {
+    const session = this.active;
+    return session && session.id === id && session.decision.feature === decision.feature &&
+      session.decision.generation === decision.generation && session.decision.incidentId === decision.incidentId
+      ? session : undefined;
+  }
+
+  lost(id: number, decision: WarningDecision): void {
+    if (this.match(id, decision)) {
+      this.cancel('Warning closed because its controls were lost.');
+    }
+  }
+
+  acknowledge(id: number, decision: WarningDecision): void {
+    const session = this.match(id, decision);
+    if (!session) {
+      return;
+    }
+    const floating = session.floating;
+    if (!floating || !session.shown || session.operable) {
+      return;
+    }
+    if (!session.stillEnabled() || !this.granted(session) || !floating.isWindowShowing() ||
+      !floating.getWindowProperties().touchable) {
+      this.cancel('Warning closed because its controls were unavailable.');
+      return;
+    }
+    session.operable = true;
+    if (!session.fixture) markOperable(session.decision);
+    clearTimeout(session.readyTimer);
+    session.readyTimer = -1;
+    status('Warning controls are ready.');
+    if (session.fixture) {
+      // This button explicitly promises a demonstration over the separate Settings application.
+      this.openDemoSettings(session);
+    }
+  }
+
+  private async openDemoSettings(session: WarningSession): Promise<void> {
+    for (const bundle of ['com.ohos.settings', 'com.huawei.hmos.settings']) {
+      if (this.active !== session || session.selecting) {
+        return;
+      }
+      try {
+        await session.context.startAbility({ bundleName: bundle, abilityName: bundle + '.MainAbility' });
+        return;
+      } catch {
+        // The target image determines which Settings bundle is installed.
+      }
+    }
+    if (this.active === session) {
+      status('Warning ready. Switch to another app to see the card there.');
+    }
+  }
+
+  async choose(id: number, decision: WarningDecision, choice: string): Promise<void> {
+    const session = this.match(id, decision);
+    if (!session || !session.operable || session.selecting || !session.floating ||
+        !session.decision.choices.includes(choice)) {
+      return;
+    }
+    session.selecting = true;
+    try {
+      if (!session.stillEnabled() || !this.granted(session) || !session.floating.isWindowShowing() ||
+          !session.floating.getWindowProperties().touchable) {
+        this.cancel('Warning closed because its permission or window was lost.');
+        return;
+      }
+      if (session.action) {
+        const result = await session.action(choice);
+        if (this.active === session) {
+          this.cancel(result);
+        }
+        return;
+      }
+      if (choice === 'keepMobileData') {
+        if (session.fixture) {
+          this.cancel('Kept mobile data. Simulated visit dismissed.');
+        } else {
+          const result = await declineWifiVisit(session.context);
+          if (this.active === session) {
+            this.cancel(result);
+          }
+        }
+        return;
+      }
+      if (!session.fixture) {
+        const latest = await readOwnerWifiCheck(session.context, session.decision.generation,
+          session.decision.incidentId, true);
+        if (this.active !== session) {
+          return;
+        }
+        if (!latest.warning || !session.stillEnabled() || !this.granted(session) || !session.floating.isWindowShowing()) {
+          this.cancel('Warning closed because the device conditions changed.');
+          return;
+        }
+      }
+      // Invoke while the tap still belongs to the visible warning. The OS owns the settings change.
+      const opening = session.context.startAbility({ action: 'action.settings.external_wifi' });
+      this.cancel('Requested Wi-Fi settings.');
+      await opening;
+    } catch (error) {
+      if (this.active === session || (this.sequence === id + 1 && this.enabled && !this.active)) {
+        this.cancel('Could not complete the choice. Platform error ' + (error as BusinessError).code + '.');
+      }
+    }
+  }
+
+  checkGrant(): void {
+    const session = this.active;
+    if (session?.floating && !this.granted(session)) {
+      this.cancel('Warning closed because its floating-window permission was lost.');
+    }
+  }
+}
+
+export const warningHost = new WarningHost();

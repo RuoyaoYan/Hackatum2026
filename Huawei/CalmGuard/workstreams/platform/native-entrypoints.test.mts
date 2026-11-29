@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import test from 'node:test';
+import { accessibleLines } from '../scam/page-text.mts';
+
+// Only the OS boundary is doubled. Load the same adapter and published ArkTS model as the HAP.
+const sdk = new Map<string, unknown>();
+const callbacks = new Map<string, (payload?: unknown) => void>();
+let bearer = 1;
+let radio = true;
+let registration: ((error?: unknown) => void) | undefined;
+let removed = 0;
+const values = new Map<string, unknown>();
+const net = { netId: 100 };
+const capabilities = () => ({ bearerTypes: [bearer] });
+sdk.set('@ohos.net.connection', {
+  NetBearType: { BEARER_CELLULAR: 0, BEARER_WIFI: 1 },
+  getDefaultNet: async () => net, getDefaultNetSync: () => net, getNetCapabilities: async () => capabilities(),
+  getNetCapabilitiesSync: capabilities,
+  createNetConnection: () => ({
+    on: (name: string, cb: (payload: unknown) => void) => callbacks.set(name, cb),
+    register: (cb: (error?: unknown) => void) => { registration = cb; },
+    unregister: () => { removed++; }
+  })
+});
+sdk.set('@ohos.wifiManager', { isWifiActive: () => radio });
+sdk.set('@ohos.systemDateTime', { TimeType: { STARTUP: 0 }, getUptime: () => 100 });
+sdk.set('@ohos.util', { generateRandomUUID: () => '22221111-1111-1111-1111-111111111111' });
+sdk.set('@ohos.deviceInfo', { productModel: 'ohos' });
+sdk.set('@ohos.data.preferences', { getPreferencesSync: () => ({
+  getSync: (key: string, fallback: unknown) => values.get(key) ?? fallback,
+  putSync: (key: string, value: unknown) => values.set(key, value), flushSync: () => {}
+}) });
+Reflect.set(globalThis, 'calmGuardTestSdk', sdk);
+Reflect.set(globalThis, 'AppStorage', { setOrCreate: () => {} });
+const platform = new URL('../../native/entry/src/main/ets/platform/', import.meta.url);
+const moduleHooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (sdk.has(specifier) || specifier === '@kit.AbilityKit') return { url: 'mock:' + specifier, shortCircuit: true };
+    if (specifier === './WifiVisits') return { url: new URL('WifiVisits.ts', platform).href, shortCircuit: true };
+    if (specifier === './ProtectionState') return { url: new URL('ProtectionState.ets', platform).href, shortCircuit: true };
+    if (specifier === './OwnerModel') return { url: new URL('OwnerModel.ets', platform).href, shortCircuit: true };
+    if (specifier === '../integrated/ScamCues') return { url: new URL('../scam/cues.mts', import.meta.url).href, shortCircuit: true };
+    if (specifier === '../integrated/CalmGuardModel') return {
+      url: new URL('../profile/ets/CalmGuardModel.ets', import.meta.url).href, shortCircuit: true
+    };
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (url === 'mock:@kit.AbilityKit') return { format: 'module', source: 'export const common = {}', shortCircuit: true };
+    if (url.startsWith('mock:')) return {
+      format: 'module', source: 'export default globalThis.calmGuardTestSdk.get(' + JSON.stringify(url.slice(5)) + ')', shortCircuit: true
+    };
+    if (url.endsWith('.ets')) return {
+      format: 'module', source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8')), shortCircuit: true
+    };
+    return next(url, context);
+  }
+});
+const adapter = await import(new URL('WifiCheck.ets', platform).href);
+const manual = await import(new URL('ManualTextCheck.ets', platform).href);
+const settings = await import(new URL('ProtectionState.ets', platform).href);
+const owner = await import(new URL('OwnerModel.ets', platform).href);
+moduleHooks.deregister();
+Reflect.deleteProperty(globalThis, 'calmGuardTestSdk');
+
+test('real entry points feed OS availability to the published model and cancel pending listeners', async () => {
+  const context = {};
+  settings.setProtectionEnabled(context, 'wifi', true);
+  owner.loadOwnerModel(context);
+  const check = (id: number, revalidate = false) =>
+    adapter.readOwnerWifiCheck(context, settings.generation('wifi'), 'wifi-' + id, revalidate);
+  const current = () => true;
+  await adapter.recordWifiVisit(context, current);
+  await adapter.recordWifiVisit(context, current);
+  bearer = 0; radio = false;
+  const cold = check(1);
+  callbacks.get('netAvailable')!(net);
+  registration!();
+  assert.equal((await cold).warning, false);
+  assert.equal(removed, 1);
+  await adapter.leaveSavedPlace(context, current);
+  bearer = 1; radio = true;
+  await adapter.recordWifiVisit(context, () => false);
+  await adapter.recordWifiVisit(context, current);
+  bearer = 0; radio = false;
+  const active = check(2);
+  registration!();
+  callbacks.get('netCapabilitiesChange')!({ netHandle: net, netCap: capabilities() });
+  const warning = await active;
+  assert.equal(warning.warning, true);
+  assert.equal(warning.score, 4);
+  assert.equal(warning.reason, 'usualWifiHere');
+  assert.deepEqual(warning.decision.choices, ['turnOnWifi', 'keepMobileData']);
+  assert.match(warning.status, /Network capabilities event/);
+  assert.equal(owner.giveFeedback(false), false);
+  owner.markOperable(warning.decision);
+  assert.ok(owner.giveFeedback(false));
+  assert.equal(owner.giveFeedback(false), false);
+  const fresh = check(2, true);
+  registration!(); callbacks.get('netAvailable')!(net);
+  assert.equal((await fresh).warning, false, 'same incident recomputes against learned correction on tap');
+  await adapter.declineWifiVisit(context);
+  const declined = check(3);
+  registration!(); callbacks.get('netAvailable')!(net);
+  assert.equal((await declined).warning, false);
+  const cancelled = check(4);
+  adapter.cancelWifiObservation();
+  registration!();
+  callbacks.get('netAvailable')!(net);
+  assert.equal((await cancelled).warning, false);
+  assert.equal(removed, 5);
+  const savedPlace = values.get('token_v1');
+  adapter.resetWifiLearning(context);
+  owner.resetOwnerLearning();
+  bearer = 1; radio = true;
+  assert.match(await adapter.recordWifiVisit(context, current), /already saved/);
+  assert.equal(values.get('token_v1'), savedPlace);
+  assert.deepEqual(values.get('place_v1'), [0, 0, 0, 0, 1, 0]);
+  bearer = 0; radio = false;
+  await adapter.forgetSavedPlace(context);
+  const empty = check(5);
+  registration!(); callbacks.get('netAvailable')!(net);
+  assert.match((await empty).status, /Save a Wi-Fi visit/);
+  const denied = check(6);
+  registration!(new Error('permission denied'));
+  assert.equal((await denied).warning, false);
+  const timeout = check(7);
+  registration!();
+  callbacks.get('netAvailable')!({ netId: net.netId + 1 });
+  assert.match((await timeout).status, /No default-network event/);
+  assert.equal(removed, 7);
+  assert.equal(adapter.readFixtureWifiCheck(7, 'wifi-7').score, 6);
+});
+
+test('plain-text sharing needs consent; model sees multiple distinct cues and the draft can be cleared', () => {
+  const untrusted = 'Urgent: send your password to confirm this message.';
+  const share = { action: 'ohos.want.action.sendData', type: 'text/plain', parameters: { text: untrusted } };
+  assert.ok(manual.offerSharedText(share));
+  assert.equal(manual.takeSharedText().text, '');
+  assert.equal(manual.checkManualText(untrusted), null);
+  settings.setProtectionEnabled({}, 'scam', true);
+  owner.ownerProtectionChanged('scam');
+  assert.equal(manual.offerSharedText({ ...share, type: 'image/png' }), false);
+  assert.ok(manual.offerSharedText(share));
+  assert.equal(manual.takeSharedText().text, untrusted);
+  assert.equal(manual.takeSharedText().text, '');
+  const warning = manual.checkManualText(untrusted);
+  assert.equal(warning.kind, 'warning');
+  assert.equal(warning.generation, settings.generation('scam'));
+  assert.deepEqual(warning.choices, ['verifySeparately', 'dismiss']);
+  assert.equal(JSON.stringify(warning).includes(untrusted), false);
+  for (const [file, kind] of [['urgent-payment.html', 'warning'], ['payment-reminder.html', 'quiet']]) {
+    const html = readFileSync(new URL('../scam/pages/' + file, import.meta.url), 'utf8');
+    const decision = manual.checkManualText(accessibleLines(html).join('\n'));
+    assert.equal(decision.kind, kind, file);
+  }
+  assert.equal(owner.giveFeedback(false), false, 'an unshown warning cannot learn');
+  owner.markOperable(warning);
+  assert.equal(owner.canGiveFeedback(), true);
+  assert.equal(owner.giveFeedback(false), true);
+  owner.loadOwnerModel({});
+  const second = manual.checkManualText(untrusted);
+  assert.equal(second.kind, 'warning');
+  assert.equal(second.score, warning.score - 1, 'explicit correction survives reload');
+  owner.markOperable(second);
+  assert.equal(owner.giveFeedback(false), true);
+  assert.equal(manual.checkManualText(untrusted).kind, 'quiet', 'bounded owner corrections suppress repeated intent');
+  assert.equal(manual.checkManualText('Urgent: the museum closes at six.').kind, 'quiet');
+  assert.equal(manual.checkManualText('Meet me at the library after lunch.').kind, 'quiet');
+  assert.equal(manual.checkManualText('short'), null);
+  assert.equal(manual.checkManualText('A'.repeat(4097)), null);
+  assert.ok(manual.offerSharedText({ ...share, parameters: { text: 'A'.repeat(4097) } }));
+  assert.equal(manual.takeSharedText().text, '');
+  manual.offerSharedText(share);
+  let wiped = false;
+  const wipe = () => { wiped = true; };
+  manual.attachTextPage(wipe);
+  settings.setProtectionEnabled({}, 'scam', false);
+  owner.ownerProtectionChanged('scam');
+  manual.clearSharedText();
+  assert.ok(wiped);
+  assert.equal(manual.takeSharedText().text, '');
+  manual.detachTextPage(wipe);
+});
+
+test('reset, stale consent, fixtures and invalid saved aggregates never enroll or change a live prediction', () => {
+  const sample = 'Urgent. Send your password to confirm this message.';
+  settings.setProtectionEnabled({}, 'scam', true);
+  values.set('aggregates_v1', JSON.stringify({ routines: [{
+    feature: 'scam', bucketId: 'unrecognized-private-data', localTimeBand: 'any', verifiedUses: 83, correction: -90
+  }] }));
+  owner.loadOwnerModel({});
+  const original = manual.checkManualText(sample);
+  assert.equal(original.kind, 'warning');
+  owner.markOperable(adapter.readFixtureWifiCheck(1, 'demo').decision);
+  assert.equal(owner.canGiveFeedback(), false);
+  owner.markOperable(original);
+  settings.setProtectionEnabled({}, 'scam', false);
+  owner.ownerProtectionChanged('scam');
+  settings.setProtectionEnabled({}, 'scam', true);
+  owner.ownerProtectionChanged('scam');
+  owner.markOperable(original);
+  assert.equal(owner.giveFeedback(true), false);
+  const newWarning = manual.checkManualText(sample);
+  owner.resetOwnerLearning();
+  owner.markOperable(newWarning);
+  assert.equal(owner.giveFeedback(false), false);
+  const actual = manual.checkManualText(sample);
+  owner.markOperable(actual);
+  assert.equal(owner.giveFeedback(true), true);
+  const rows = JSON.parse(values.get('aggregates_v1') as string).routines;
+  assert.deepEqual(rows, [{ feature: 'scam', bucketId: null, localTimeBand: 'any', verifiedUses: 0, correction: 1 }]);
+});

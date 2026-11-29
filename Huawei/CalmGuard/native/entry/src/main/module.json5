@@ -7,6 +7,12 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
+    "requestPermissions": [
+      { "name": "ohos.permission.GET_NETWORK_INFO" },
+      { "name": "ohos.permission.SYSTEM_FLOAT_WINDOW" },
+      { "name": "ohos.permission.SET_TELEPHONY_STATE" },
+      { "name": "ohos.permission.ACCELEROMETER" }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
@@ -17,7 +23,8 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "skills": [
-          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] }
+          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] },
+          { "actions": ["ohos.want.action.sendData"], "uris": [{ "type": "text/plain" }] }
         ]
       }
     ]
