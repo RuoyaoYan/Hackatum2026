@@ -63,3 +63,21 @@ test('a Phone choice never throws, never dials a number and always carries the m
   assert.match(choices.PHONE_CALLBACK_GUIDE, /Recents/);
   assert.match(choices.PHONE_CONTROLS_GUIDE, /End/);
 });
+
+for (const choice of ['callBack', 'openCallControls']) {
+  test(choice + ' handles a missing dial route and an accepted fallback', async () => {
+    const context = phoneContext(want => want.bundleName === 'com.ohos.contacts');
+    const result = await choices.userChoice(context, choice);
+    assert.deepEqual(context.wants, [
+      { action: 'ohos.want.action.dial' },
+      { bundleName: 'com.ohos.contacts', abilityName: 'com.ohos.contacts.MainAbility' }
+    ]);
+    assert.equal(result, 'Phone was requested. If you do not see it: ' + choices.phoneGuide(choice));
+  });
+
+  test(choice + ' shows the manual steps when neither route supplies an error object', async () => {
+    const context = { startAbility: () => Promise.reject(undefined) };
+    const result = await choices.userChoice(context, choice);
+    assert.equal(result, 'CalmGuard could not open Phone here. ' + choices.phoneGuide(choice));
+  });
+}

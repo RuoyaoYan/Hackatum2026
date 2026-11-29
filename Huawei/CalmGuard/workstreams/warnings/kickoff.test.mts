@@ -171,3 +171,14 @@ test('V6 emphasis suggests one choice without removing the other, and is neutral
     ['green', 'red', 'red', 'blue', 'secondary', 'secondary']);
   assert.equal(cardTitle('familyCallback'), 'This may have been an accidental decline.');
 });
+
+import { guidedLabels } from './ets/CardCopy.ts';
+
+test('platform guidance may relabel either choice without changing the choice IDs', () => {
+  const choices = ['keepCall', 'openCallControls'];
+  assert.deepEqual(guidedLabels(choices), ['Keep call', 'Open call controls']);
+  assert.deepEqual(guidedLabels(choices, { message: 'm', firstLabel: 'Keep call' }), ['Keep call', 'Open call controls']);
+  assert.deepEqual(guidedLabels(choices, { message: 'm', firstLabel: 'Keep call', secondLabel: "I'll end it in Phone" }),
+    ['Keep call', "I'll end it in Phone"]);
+  assert.deepEqual(choices, ['keepCall', 'openCallControls']);
+});
