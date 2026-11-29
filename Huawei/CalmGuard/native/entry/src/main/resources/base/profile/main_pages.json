@@ -1,3 +1,3 @@
 {
-  "src": ["pages/FeatureChecks", "pages/Index", "pages/CheckText", "pages/WarningOverlay"]
+  "src": ["pages/FeatureChecks", "pages/Index", "pages/CheckText", "pages/WarningOverlay", "pages/ProtectionSettings"]
 }

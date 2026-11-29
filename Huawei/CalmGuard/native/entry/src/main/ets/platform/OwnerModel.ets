@@ -72,7 +72,7 @@ export function loadOwnerModel(context: common.Context): void {
   automaticScamDecisions = new WeakSet<DecisionV1>();
   lastOperableAutoScam = -COOLDOWN_MS;
   clearShown();
-  for (const feature of features) model.setEnabled(feature, enabled(feature) || (feature === 'scam' && autoBrowserEnabled()));
+  for (const feature of features) model.setEnabled(feature, enabled(feature));
 }
 
 export function initializeOwner(context: common.Context): void {
@@ -96,7 +96,7 @@ function persist(): boolean {
 }
 
 export function ownerProtectionChanged(feature: string, systemChange: boolean = false): void {
-  model.setEnabled(feature, enabled(feature) || (feature === 'scam' && autoBrowserEnabled()));
+  model.setEnabled(feature, enabled(feature));
   if (systemChange) lastOperableAutoScam = -COOLDOWN_MS;
   if (shown?.feature === feature && shownDecision && automaticScamDecisions.has(shownDecision) === systemChange) clearShown();
 }

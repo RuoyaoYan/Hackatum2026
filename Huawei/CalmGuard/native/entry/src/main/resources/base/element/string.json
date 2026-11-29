@@ -1,6 +1,6 @@
 {
   "string": [
     { "name": "browser_service_label", "value": "CalmGuard browser protection" },
-    { "name": "browser_service_description", "value": "Warn about suspicious requests in the CalmGuard practice browser. Only the current page’s warning signs are shared. Turn this service off here to stop its checks." }
+    { "name": "browser_service_description", "value": "Check that the CalmGuard practice browser is in front before showing automatic warnings. The browser sends only risk indicators from its on-device text check." }
   ]
 }

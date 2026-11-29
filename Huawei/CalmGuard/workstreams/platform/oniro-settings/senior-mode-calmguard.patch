@@ -1,0 +1,217 @@
+--- a/product/phone/src/main/ets/Setting/Accessibility/eldercare/ElderCarePage.ets
++++ b/product/phone/src/main/ets/Setting/Accessibility/eldercare/ElderCarePage.ets
+@@ -25,6 +25,7 @@
+ import { PADDING_0 } from '@ohos/settings.common/src/main/ets/constant/StyleConstant';
+ import { ElderCarePageController } from './controller/ElderCarePageController';
+ import { ElderCareSwitchController } from './controller/ElderModeSwitchController';
++import { calmGuardSettingsLinkBuilder } from './view/CalmGuardSettingsLink';
+ import { DEFAULT_TEXT_STYLE } from '../constant/Constants';
+ import {
+   elderCareGuidePageButtonBuilder,
+@@ -56,6 +57,11 @@
+           id: 'guidePageContent',
+           type: GroupType.GROUP_TYPE_CUSTOM,
+           builder: wrapBuilder(elderCareGuidePageContentBuilder),
++        },
++        {
++          id: 'calmguard_settings_group',
++          type: GroupType.GROUP_TYPE_CUSTOM,
++          builder: wrapBuilder(calmGuardSettingsLinkBuilder),
+         },
+       ],
+       // 底部开启关怀模式按钮
+@@ -107,6 +113,11 @@
+           type: GroupType.GROUP_TYPE_CUSTOM,
+           builder: wrapBuilder(enlargeDisplayBuilder),
+         },
++        {
++          id: 'calmguard_settings_group',
++          type: GroupType.GROUP_TYPE_CUSTOM,
++          builder: wrapBuilder(calmGuardSettingsLinkBuilder),
++        },
+       ]
+     }
+   }
+diff --git a/product/phone/src/main/ets/Setting/Accessibility/eldercare/view/CalmGuardSettingsLink.ets b/product/phone/src/main/ets/Setting/Accessibility/eldercare/view/CalmGuardSettingsLink.ets
+new file mode 100644
+--- /dev/null
++++ b/product/phone/src/main/ets/Setting/Accessibility/eldercare/view/CalmGuardSettingsLink.ets
+@@ -0,0 +1,137 @@
++/*
++ * Copyright (c) CalmGuard contributors 2026. All rights reserved.
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++import { common } from '@kit.AbilityKit';
++import accessibility from '@ohos.accessibility';
++import config from '@ohos.accessibility.config';
++import { LogUtil } from '@ohos/settings.common/src/main/ets/utils/LogUtil';
++
++const TAG: string = 'CalmGuardSettingsLink';
++const BUNDLE: string = 'org.hackatum.calmguard.wifi';
++const SERVICE: string = BUNDLE + '/CalmGuardBrowserService';
++
++@Builder
++export function calmGuardSettingsLinkBuilder(_param: object): void {
++  CalmGuardSettingsLink();
++}
++
++@Component
++struct CalmGuardSettingsLink {
++  @State private ready: boolean = false;
++  @State private installed: boolean = false;
++  @State private serviceEnabled: boolean = false;
++  @State private busy: boolean = false;
++  @State private error: boolean = false;
++
++  aboutToAppear(): void {
++    void this.refresh();
++  }
++
++  private async refresh(): Promise<void> {
++    this.ready = false;
++    try {
++      const installed = await accessibility.getAccessibilityExtensionList('all', 'install');
++      const enabled = await accessibility.getAccessibilityExtensionList('all', 'enable');
++      this.installed = installed.some((service: accessibility.AccessibilityAbilityInfo) =>
++        service.id === SERVICE && !service.needHide);
++      this.serviceEnabled = enabled.some((service: accessibility.AccessibilityAbilityInfo) => service.id === SERVICE);
++      this.ready = true;
++    } catch {
++      this.error = true;
++      LogUtil.error(TAG + ': could not read accessibility service state');
++    }
++  }
++
++  private async openPreferences(): Promise<void> {
++    this.error = false;
++    try {
++      const ability = this.getUIContext().getHostContext() as common.UIAbilityContext;
++      await ability.startAbility({
++        bundleName: BUNDLE,
++        moduleName: 'entry',
++        abilityName: 'ProtectionSettingsAbility',
++      });
++    } catch {
++      this.error = true;
++      LogUtil.error(TAG + ': could not open CalmGuard preferences');
++    }
++  }
++
++  private changeService(): void {
++    if (this.serviceEnabled) {
++      void this.setService(false);
++      return;
++    }
++    this.getUIContext().showAlertDialog({
++      title: $r('app.string.calmguard_browser_enable'),
++      message: $r('app.string.calmguard_browser_consent'),
++      primaryButton: {
++        value: $r('app.string.calmguard_cancel'),
++        action: (): void => {},
++      },
++      secondaryButton: {
++        value: $r('app.string.calmguard_enable'),
++        action: (): void => { void this.setService(true); },
++      },
++    });
++  }
++
++  private async setService(enable: boolean): Promise<void> {
++    if (!this.ready || !this.installed || this.busy) {
++      return;
++    }
++    this.error = false;
++    this.busy = true;
++    try {
++      if (enable) {
++        await config.enableAbility(SERVICE, ['retrieve']);
++      } else {
++        await config.disableAbility(SERVICE);
++      }
++    } catch {
++      this.error = true;
++      LogUtil.error(TAG + ': could not change accessibility service state');
++    } finally {
++      await this.refresh();
++      this.busy = false;
++    }
++  }
++
++  build() {
++    Column({ space: 12 }) {
++      Text($r('app.string.calmguard_title'))
++        .fontSize(20)
++        .fontWeight(FontWeight.Medium)
++        .accessibilityGroup(true)
++      Button($r('app.string.calmguard_protection_settings'))
++        .width('100%')
++        .constraintSize({ minHeight: 48 })
++        .onClick(() => { void this.openPreferences(); })
++      if (this.ready && this.installed) {
++        Button(this.serviceEnabled ? $r('app.string.calmguard_browser_disable') : $r('app.string.calmguard_browser_enable'))
++          .width('100%')
++          .constraintSize({ minHeight: 48 })
++          .enabled(!this.busy)
++          .onClick(() => { this.changeService(); })
++      }
++      if (this.error) {
++        Text($r('app.string.calmguard_error')).fontSize(16)
++      }
++    }
++    .width('100%')
++    .alignItems(HorizontalAlign.Start)
++    .padding(16)
++  }
++}
+diff --git a/product/phone/src/main/resources/base/element/calmguard_strings.json b/product/phone/src/main/resources/base/element/calmguard_strings.json
+new file mode 100644
+--- /dev/null
++++ b/product/phone/src/main/resources/base/element/calmguard_strings.json
+@@ -0,0 +1,36 @@
++{
++  "string": [
++    {
++      "name": "calmguard_title",
++      "value": "CalmGuard"
++    },
++    {
++      "name": "calmguard_protection_settings",
++      "value": "CalmGuard protection settings"
++    },
++    {
++      "name": "calmguard_browser_enable",
++      "value": "Enable automatic browser checks"
++    },
++    {
++      "name": "calmguard_browser_disable",
++      "value": "Disable automatic browser checks"
++    },
++    {
++      "name": "calmguard_browser_consent",
++      "value": "Oniro gives CalmGuard permission to read the screen. CalmGuard uses this permission only to confirm the demo browser is in front. The demo browser checks page text on your device and sends CalmGuard only risk indicators."
++    },
++    {
++      "name": "calmguard_cancel",
++      "value": "Cancel"
++    },
++    {
++      "name": "calmguard_enable",
++      "value": "Enable"
++    },
++    {
++      "name": "calmguard_error",
++      "value": "CalmGuard is unavailable. Confirm it is installed and reopen Senior Mode."
++    }
++  ]
++}

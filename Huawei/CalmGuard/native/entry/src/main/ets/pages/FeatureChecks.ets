@@ -9,12 +9,12 @@ import { resetWifiLearning } from '../platform/WifiCheck';
 import { clearSharedText } from '../platform/ManualTextCheck';
 import { warningHost } from '../warning/WarningHost';
 
-const titles: string[] = ['Accidental calls', 'Familiar Wi-Fi', 'Navigation help', 'Manual scam check', 'Family callback'];
+const titles: string[] = ['Accidental calls', 'Familiar Wi-Fi', 'Navigation help', 'Scam warnings', 'Family callback'];
 const descriptions: string[] = [
   'Check for an unintended outgoing call. The live lab check uses the reserved emulator number and two pocket sensors.',
   'Remember Wi-Fi visits at a place you choose and get help returning to Wi-Fi.',
   'CalmGuard can offer Home after two Back actions and a repeated page cycle within CalmGuard.',
-  'This switch checks text you share or paste. For automatic checks in the practice browser, turn on CalmGuard browser protection in system Accessibility settings.',
+  'Check text you share or paste. Automatic warnings in the practice browser also require CalmGuard browser protection in system Accessibility settings.',
   'Offer a callback after an accidental decline. Live checks require proof that you declined the selected family call.'
 ];
 const positive: string[] = ['Pocket call', 'Usual Wi-Fi visit', 'Repeated navigation', 'Suspicious request', 'Mistaken decline'];

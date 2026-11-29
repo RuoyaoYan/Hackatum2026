@@ -186,13 +186,14 @@ class WarningHost {
   }
 
   async presentBrowserDecision(context: common.Context, decision: DecisionV1, stillEnabled: () => boolean,
-      onChoice: (choice: string) => Promise<string>, onClosed: () => void): Promise<void> {
+      onChoice: (choice: string) => Promise<string>, onClosed: () => void, confirmForeground: () => Promise<boolean>): Promise<void> {
     if (decision.feature !== 'scam') return;
-    await this.present(context, undefined, decision, false, stillEnabled, onChoice, onClosed);
+    await this.present(context, undefined, decision, false, stillEnabled, onChoice, onClosed, confirmForeground);
   }
 
   private async present(context: common.Context, ui: common.UIAbilityContext | undefined, decision: DecisionV1, fixture: boolean,
-      stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>, observedSessionClosed?: () => void): Promise<void> {
+      stillEnabled: () => boolean, onChoice: (choice: string) => Promise<string>, observedSessionClosed?: () => void,
+      confirmForeground?: () => Promise<boolean>): Promise<void> {
     if (this.active || this.editingVisit) {
       status('Finish the current check first.');
       return;
@@ -214,7 +215,7 @@ class WarningHost {
     session.onClosed = observedSessionClosed;
     this.active = session;
     try {
-      await this.show(session);
+      await this.show(session, confirmForeground);
     } catch (error) {
       this.failed(session, error as BusinessError);
     }
@@ -234,7 +235,7 @@ class WarningHost {
     }
   }
 
-  private async show(session: WarningSession): Promise<void> {
+  private async show(session: WarningSession, confirmForeground?: () => Promise<boolean>): Promise<void> {
     if (!this.granted(session)) {
       this.cancel('Cross-app warning unavailable. The system floating-window permission is missing.');
       return;
@@ -269,6 +270,14 @@ class WarningHost {
     await floating.loadContent('pages/WarningOverlay', storage);
     if (this.active !== session) {
       return;
+    }
+    if (confirmForeground) {
+      const inForeground = await confirmForeground();
+      if (this.active !== session) return;
+      if (!inForeground || !session.stillEnabled()) {
+        this.cancel('Automatic warning cancelled because the browser check is no longer current.');
+        return;
+      }
     }
     await floating.showWindow();
     if (this.active !== session) {

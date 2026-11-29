@@ -6,6 +6,11 @@ const switches = new Map<string, boolean>();
 const revisions = new Map<string, number>();
 let systemBrowser = false;
 let systemGeneration = 0;
+let refreshBrowser: (() => void) | undefined;
+
+export function watchBrowserChoice(refresh?: () => void): void {
+  refreshBrowser = refresh;
+}
 
 export function loadProtections(context: common.Context): void {
   const db = preferences.getPreferencesSync(context, { name: 'calmguard_switches' });
@@ -18,9 +23,8 @@ export function enabled(feature: string): boolean {
   return switches.get(feature) === true;
 }
 
-// OS Accessibility consent applies only to the cooperating foreground browser.
-// It never enables manual text sharing or changes the owner's in-app switches.
-export function autoBrowserEnabled(): boolean { return systemBrowser; }
+// Automatic checks need the OS service and the owner's scam choice. Manual checks use the choice alone.
+export function autoBrowserEnabled(): boolean { return systemBrowser && enabled('scam'); }
 
 export function setSystemBrowserConnected(value: boolean): void {
   if (systemBrowser === value) return;
@@ -34,17 +38,21 @@ export function generation(feature: string): number {
   return revisions.get(feature) ?? 0;
 }
 
+function changeChoice(feature: string, value: boolean): void {
+  switches.set(feature, value);
+  revisions.set(feature, generation(feature) + 1);
+  if (feature === 'scam') {
+    systemGeneration++;
+    refreshBrowser?.();
+  }
+}
+
 export function setProtectionEnabled(context: common.UIAbilityContext, feature: string, value: boolean): void {
   if (features.indexOf(feature) < 0 || enabled(feature) === value) return;
   const db = preferences.getPreferencesSync(context, { name: 'calmguard_switches' });
-  if (!value) {
-    switches.set(feature, false);
-    revisions.set(feature, generation(feature) + 1);
-  }
+  // Revoke before writing. Grant only after persistence succeeds.
+  if (!value) changeChoice(feature, false);
   db.putSync(feature, value);
   db.flushSync();
-  if (value) {
-    switches.set(feature, true);
-    revisions.set(feature, generation(feature) + 1);
-  }
+  if (value) changeChoice(feature, true);
 }

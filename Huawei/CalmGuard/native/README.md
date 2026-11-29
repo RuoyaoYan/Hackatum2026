@@ -2,6 +2,12 @@
 
 This API 20 Stage app opens the five CalmGuard protections. The installed lab bundle is `org.hackatum.calmguard.wifi`, version `0.2.0`. Its original Wi-Fi probe identifier keeps the zero-permission starter `org.hackatum.calmguard` available for comparison. The original starter and its launch instructions are preserved at [ea362a7](https://github.com/RuoyaoYan/Hackatum2026/tree/ea362a7ff004c69417191048dc334277c7b09af7/Huawei/CalmGuard/native).
 
+## Accessibility integration
+
+On an image built with the [Oniro Settings change](../workstreams/platform/oniro-settings/README.md), **CalmGuard protection settings** appears under **Accessibility → Senior Mode**. It opens the owner controls without starting the development dashboard. The separate Settings consent action lets the OS connect or disconnect `CalmGuardBrowserService`. Automatic scam checks require both that connection and the owner's **Scam warnings** choice. A fresh owner profile starts with every protection off.
+
+The service requests the OS `retrieve` capability and scopes its accessibility listener to the CalmGuard practice browser. Before showing an automatic warning, it reads only the active root element’s bundle name to confirm the practice browser is in front. It stays quiet if the identity cannot be confirmed. The browser checks text on the device and sends CalmGuard only categorical risk indicators. The service does not traverse screen elements or request gesture, key, or screenshot access. The other four choices retain their documented advisory or test scope until suitable background inputs are verified on the target.
+
 ## Build the exact lane sources
 
 Use Node 24, Oniro App Builder 0.23.0, the **OpenHarmony Full SDK 6.0.0.47** (API 20) and the **Huawei command-line tools 6.1.1.280** (Hvigor 6.24.2). The build uses the OpenHarmony declarations from the Full SDK. The commercial SDK bundled in the Huawei tools serves a different runtime.
@@ -30,7 +36,7 @@ try {
 
 ## Sign and install for the selected target
 
-Use an authorized lab profile for this bundle and target. The app declares `GET_NETWORK_INFO`, `SYSTEM_FLOAT_WINDOW`, `SET_TELEPHONY_STATE`, `ACCELEROMETER` and `ACCESSIBILITY_EXTENSION_ABILITY` in the `ohos.permission` namespace. The Settings service build uses identity `hos_system_app`, APL `system_basic`, one ACL entry for `ACCESSIBILITY_EXTENSION_ABILITY` and the `AllowAppUsePrivilegeExtension` profile capability. The service requests zero accessibility content or gesture capabilities. The earlier four-permission build at 9d4cf88 predated the Settings service. CalmGuard never places or ends calls.
+Use an authorized lab profile for this bundle and target. The app declares `GET_NETWORK_INFO`, `SYSTEM_FLOAT_WINDOW`, `SET_TELEPHONY_STATE`, `ACCELEROMETER` and `ACCESSIBILITY_EXTENSION_ABILITY` in the `ohos.permission` namespace. The Settings service build uses identity `hos_system_app`, APL `system_basic`, one ACL entry for `ACCESSIBILITY_EXTENSION_ABILITY` and the `AllowAppUsePrivilegeExtension` profile capability. The accessibility profile declares only `retrieve`, used for the foreground bundle check. The earlier four-permission build at 9d4cf88 predated the Settings service. CalmGuard never places or ends calls.
 
 For the **USB Pura 70**, take `entry/build/default/outputs/default/entry-default-unsigned.hap` from the private build. Use the approved Full SDK release profile and matching certificate chain with `hap-sign-tool sign-app`, **`-compatibleVersion 20 -signCode 1`**. Verify the HAP's code signature, extract its embedded profile with `verify-app`, and use `verify-profile` to check bundle, APL, app feature, ACL and extension privileges. The lab used this same code-signing procedure independently for the emulator package. Store the two HAPs and their SHA-256 digests separately. The previous Pura starter result applies only to its original 0.1.0 package. [Target-specific instructions](../../docs/build-and-demo.md)
 
@@ -69,16 +75,16 @@ Check for install success in the command output, installed `0.2.0`, the expected
 
 ## Try the five features
 
-For automatic scam checks, the service entry is **CalmGuard browser protection** in system **Settings → Accessibility** on images that expose installed services. Enable it there and leave Settings. The service can initialize the model independently of the app. The stock image determines where it lists installed services. See the target evidence for the observed screens. [Companion and synthetic pages](../workstreams/platform/browser-fixture/README.md)
+For automatic scam checks, the service entry is **CalmGuard browser protection** in system **Settings → Accessibility** on images that expose installed services. Enable it there, turn on **Scam warnings** in CalmGuard protection settings, and leave Settings. The service can initialize the model independently of the app. The stock image determines where it lists installed services. See the target evidence for the observed screens. [Companion and synthetic pages](../workstreams/platform/browser-fixture/README.md)
 
-The development app opens five protections. Select a protection and enable it to try its live entry or labeled simulated examples. The five app-local switches persist across launches. **Manual scam check** controls shared and pasted text. **Reset learning** clears learned Wi-Fi counts and owner feedback and retains the saved place and switches.
+The development app opens five protections. Select a protection and enable it to try its live entry or labeled simulated examples. The five app-local switches persist across launches. **Scam warnings** controls shared and pasted text and is also required for automatic browser checks. **Reset learning** clears learned Wi-Fi counts and owner feedback and retains the saved place and switches.
 
 | Protection | Live entry in this build | Repeatable example |
 | --- | --- | --- |
 | Accidental calls | Start the bounded emulator check. A reserved virtual outgoing call, ordinary classification, fresh near/face-down evidence and an explicitly chosen calling posture can produce an advisory. | Pocket call warns. Emergency number stays quiet. |
 | Familiar Wi-Fi | Save a real connected visit, confirm departure, then check at the same place. Two distinct visits in the same time band establish the routine. The device supplies the current transport and radio state. | A familiar visit warns. An OS reconnect stays quiet. |
 | Navigation help | Repeated Back actions and a repeated page cycle in CalmGuard can offer a return to Home. | Repeated navigation warns. Reading slowly stays quiet. |
-| Scam check | Enable the system service and open one of the two sample pages in the companion. For a manual check, enable **Manual scam check**, share or paste a passage, and choose **Check this text**. Only cue categories enter the model. | Suspicious request warns. Ordinary notice stays quiet. |
+| Scam check | Enable both **Scam warnings** and the system service, then open a sample page in the companion. For a manual check, enable **Scam warnings**, share or paste a passage, and choose **Check this text**. Only cue categories enter the model. | Suspicious request warns. Ordinary notice stays quiet. |
 | Family callback | Report a mistaken decline and choose whether to open Phone. Choose the person in the native app. Automatic detection stays quiet while local rejection provenance is unverified. | A confirmed mistaken decline warns. Remote hang-up stays quiet. |
 
 For the cross-app check, select **Familiar Wi-Fi → Turn protection on → Usual Wi-Fi visit**. The example opens a native floating card over Settings. Put the separate ordinary fixture in front, confirm parts of it remain visible, tap **Keep mobile data**, and operate a fixture control. Repeat with **Open Wi-Fi settings** and verify the destination on the device. All generated case inputs are synthetic. The window, taps and observed foreground changes can be verified independently. [Evidence and target limits](../../docs/target-evidence.md)
